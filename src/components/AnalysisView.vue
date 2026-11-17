@@ -255,7 +255,7 @@ const albumMax = computed(() => Math.max(1, ...(stats.value?.albumRanking.slice(
 /* 页头 */
 .page-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 12px;
   padding: 20px 28px 0;
   flex-shrink: 0;
@@ -264,7 +264,6 @@ const albumMax = computed(() => Math.max(1, ...(stats.value?.albumRanking.slice(
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  margin-bottom: 4px;
   display: grid;
   place-items: center;
   color: var(--text-2);

@@ -82,6 +82,13 @@ const totalDurationSecs = computed(() =>
   displayedSongs.value.reduce((sum, s) => sum + (s.durationSecs || 0), 0),
 )
 
+// 内容区过渡 key：歌单 / 浏览模式（歌曲·专辑·艺术家）/ 钻取目标任一变化都触发滑动过渡
+const contentKey = computed(() => {
+  const d = drilldown.value
+  const drill = d ? `${d.type}:${d.value}` : '-'
+  return `${activePlaylistId.value ?? 'none'}::${displayMode.value}::${drill}`
+})
+
 // Whether to show card browse view (no drilldown, and displayMode is albums or artists)
 const showCardView = computed(() => !drilldown.value && (displayMode.value === 'albums' || displayMode.value === 'artists'))
 
@@ -208,7 +215,7 @@ const emptyStateType = computed(() => {
     />
 
     <Transition :css="false" mode="out-in" @enter="onContentEnter" @leave="onContentLeave">
-      <div :key="activePlaylistId ?? 'none'" class="library-content" ref="contentRef">
+      <div :key="contentKey" class="library-content" ref="contentRef">
         <!-- Empty states -->
         <EmptyStates v-if="emptyStateType" :type="emptyStateType" />
 

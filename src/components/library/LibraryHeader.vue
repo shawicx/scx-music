@@ -48,8 +48,10 @@ const displayOptions = [
       <button v-if="pageSubtitle" class="lh-back" :aria-label="t('common.back')" @click="emit('back')">
         <v-icon icon="mdi-chevron-left" size="18"></v-icon>
       </button>
-      <h1 class="lh-title">{{ pageTitle }}</h1>
-      <div class="lh-meta num">{{ metaText }}</div>
+      <div class="lh-heading">
+        <h1 class="lh-title">{{ pageTitle }}</h1>
+        <div class="lh-meta num">{{ metaText }}</div>
+      </div>
       <div class="lh-tools">
         <div class="search">
           <v-icon icon="mdi-magnify" size="14"></v-icon>
@@ -97,7 +99,7 @@ const displayOptions = [
 }
 .lh-row {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 16px;
   min-height: 52px;
 }
@@ -105,7 +107,6 @@ const displayOptions = [
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  margin-bottom: 5px;
   display: grid;
   place-items: center;
   color: var(--text-2);
@@ -118,9 +119,16 @@ const displayOptions = [
   background: var(--surface-2);
   color: var(--text-1);
 }
+.lh-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
 .lh-title {
   font-family: var(--font-display);
   font-size: clamp(24px, 2.6vw, 30px);
+  min-width: 0;
   font-weight: 560;
   line-height: 1.15;
   letter-spacing: 0.01em;
@@ -132,7 +140,6 @@ const displayOptions = [
 .lh-meta {
   font-size: 12px;
   color: var(--text-3);
-  padding-bottom: 6px;
   white-space: nowrap;
 }
 .lh-tools {
@@ -140,7 +147,6 @@ const displayOptions = [
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-bottom: 3px;
   flex-wrap: wrap;
   justify-content: flex-end;
 }

@@ -170,10 +170,10 @@
 
 ### 主要组件
 - **AppSidebar.vue** - 侧边栏导航（默认 236px 可拖拽 208–320；「资料库」组（全部歌曲 `'all'` 虚拟歌单 + 我的收藏 `'fav'`）+「歌单」组（可滚动、右键菜单、新建/重命名对话框）+ 底部入口（统计/分析/设置）；暗色玻璃、浅色实底；宽度经 resize 事件写回 App.vue 的 `--sb-w` 网格列）
-- **LibraryView.vue** - 音乐库主容器（'all' 虚拟歌单标题映射；likedIds 传递 + toggleLike 处理）
+- **LibraryView.vue** - 音乐库主容器（'all' 虚拟歌单标题映射；likedIds 传递 + toggleLike 处理；内容区过渡 key 为「歌单 + displayMode + drilldown」组合——切换歌曲/专辑/艺术家、进出钻取均复用 `usePlaylistTransition` 滑动过渡）
 - **PlayerBar.vue** - 底部播放控制（toggleQueue 事件触发 PlayQueueDrawer）
 - **PlayQueueDrawer.vue** - 播放队列抽屉（GSAP Flip 列表重排动画、点击歌曲播放、模式切换按钮）
-- **SettingsView.vue** - 设置页面（容器，衬线页头 + 自绘 tabbar 切换：外观/音频/桌面歌词/快捷键/数据管理/启动）
+- **SettingsView.vue** - 设置页面（容器，衬线页头 + 自绘 tabbar 切换：外观/音频/桌面歌词/快捷键/数据管理/启动；页头返回按钮/标题/tabbar 垂直居中，与 LibraryHeader 同一居中模式，StatsView/AnalysisView 页头同此）
 - **AnalysisView.vue** - 曲库分析（5 概览衬线数字格 + 4 ECharts 图表（accent 单色阶梯配色）+ 专辑排行横条）
 - **NowPlayingOverlay.vue** - 正在播放沉浸层
 - **LyricsDisplay.vue** - 歌词显示（同步滚动、点击跳转、骨架屏加载态）
@@ -193,7 +193,7 @@
 ### Library 子组件 (components/library/)
 - **BrowseCards.vue** - 浏览视图（专辑 = gcard 封面网格（真实封面 + hover 玻璃播放钮）；艺术家 = 圆头像行列表；card 数据含 sampleSongId 供 CoverArt 取封面）
 - **EmptyStates.vue** - 空状态（衬线标题 + 安静文案）
-- **LibraryHeader.vue** - 库头部（编辑式：衬线大标题 + 元信息行（N 首 · 约 X 分钟）+ 自定义搜索框 + SegControl 浏览/显示方式切换 + 排序按钮；钻取时左侧返回）
+- **LibraryHeader.vue** - 库头部（编辑式：衬线大标题 + 元信息行（N 首 · 约 X 分钟）与标题经 `.lh-heading` 共享文本基线对齐、工具列垂直居中 + 自定义搜索框 + SegControl 浏览/显示方式切换 + 排序按钮；钻取时左侧返回）
 - **RenameDialog.vue** - 歌曲重命名对话框（标题必填、艺术家、专辑可选，loading/error 状态，Enter 提交）
 - **UpdateDialog.vue** - 自动更新提示弹窗（available/downloading/ready/error 四状态，进度条，重启按钮）
 - **SongGrid.vue** - 歌曲网格（gcard：正方形真实封面 + hover 播放钮 + 名称/副标题；当前项 accent）

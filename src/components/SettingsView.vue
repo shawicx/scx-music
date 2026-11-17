@@ -89,7 +89,7 @@ watch(activeTab, async () => {
 /* 页头 */
 .page-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 12px;
   padding: 20px 28px 14px;
   border-bottom: var(--hairline-w) solid var(--hairline);
@@ -101,7 +101,6 @@ watch(activeTab, async () => {
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  margin-bottom: 4px;
   display: grid;
   place-items: center;
   color: var(--text-2);
