@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { useAutoUpdate } from '../composables/useAutoUpdate'
 import { useI18n } from '../composables/useI18n'
+import AppIcon from './common/AppIcon.vue'
+import { Button } from './ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
+import { Progress } from './ui/progress'
 
 const { t } = useI18n()
 const {
@@ -13,90 +17,73 @@ const {
   downloadAndInstall,
   restart,
 } = useAutoUpdate()
+
+/** 更新提示为强制对话：Esc、点击遮罩、焦点移出都不关闭，只能通过按钮操作 */
+function keepOpen(event: Event) {
+  event.preventDefault()
+}
 </script>
 
 <template>
-  <v-dialog :model-value="showDialog" max-width="400" persistent>
-    <v-card>
-      <v-card-title class="d-flex align-center ga-2">
-        <v-icon icon="mdi-update" />
-        {{ t('update.available') }}
-      </v-card-title>
+  <Dialog :open="showDialog">
+    <DialogContent
+      class="sm:max-w-[25rem]"
+      :show-close-button="false"
+      :aria-describedby="undefined"
+      @escape-key-down="keepOpen"
+      @pointer-down-outside="keepOpen"
+      @focus-outside="keepOpen"
+    >
+      <DialogHeader>
+        <DialogTitle class="flex items-center gap-2">
+          <AppIcon icon="mdi-update" :size="18" />
+          {{ t('update.available') }}
+        </DialogTitle>
+      </DialogHeader>
 
-      <v-card-text>
-        <template v-if="updateState === 'available'">
-          <div class="text-body-2 mb-2">{{ t('update.newVersion', { version: newVersion }) }}</div>
-        </template>
+      <template v-if="updateState === 'available'">
+        <p>{{ t('update.newVersion', { version: newVersion }) }}</p>
+      </template>
 
-        <template v-else-if="updateState === 'downloading'">
-          <div class="text-body-2 mb-3">{{ t('update.downloading') }}</div>
-          <v-progress-linear :model-value="downloadProgress" color="primary" height="6" rounded />
-          <div class="text-caption text-center mt-1">{{ downloadProgress }}%</div>
-        </template>
+      <template v-else-if="updateState === 'downloading'">
+        <p class="mb-3">{{ t('update.downloading') }}</p>
+        <Progress :model-value="downloadProgress" />
+        <p class="text-muted-foreground mt-1 text-center text-xs">{{ downloadProgress }}%</p>
+      </template>
 
-        <template v-else-if="updateState === 'ready'">
-          <div class="text-body-2">{{ t('update.readyDescription') }}</div>
-        </template>
+      <template v-else-if="updateState === 'ready'">
+        <p>{{ t('update.readyDescription') }}</p>
+      </template>
 
-        <template v-else-if="updateState === 'error'">
-          <div class="text-error text-body-2">{{ errorMessage }}</div>
-        </template>
-      </v-card-text>
+      <template v-else-if="updateState === 'error'">
+        <p class="text-destructive">{{ errorMessage }}</p>
+      </template>
 
-      <v-card-actions>
-        <v-spacer />
-
-        <v-btn
-          v-if="updateState === 'available'"
-          variant="text"
-          @click="dismiss"
-        >
+      <DialogFooter>
+        <Button v-if="updateState === 'available'" variant="ghost" @click="dismiss">
           {{ t('update.later') }}
-        </v-btn>
-
-        <v-btn
-          v-if="updateState === 'available'"
-          variant="flat"
-          color="primary"
-          @click="downloadAndInstall"
-        >
+        </Button>
+        <Button v-if="updateState === 'available'" @click="downloadAndInstall">
           {{ t('update.updateNow') }}
-        </v-btn>
+        </Button>
 
-        <v-btn
-          v-if="updateState === 'downloading'"
-          variant="text"
-          @click="dismiss"
-        >
+        <Button v-if="updateState === 'downloading'" variant="ghost" @click="dismiss">
           {{ t('update.close') }}
-        </v-btn>
+        </Button>
 
-        <v-btn
-          v-if="updateState === 'ready'"
-          variant="flat"
-          color="primary"
-          @click="restart"
-        >
+        <Button v-if="updateState === 'ready'" @click="restart">
           {{ t('update.restart') }}
-        </v-btn>
+        </Button>
 
-        <v-btn
-          v-if="updateState === 'error'"
-          variant="text"
-          @click="dismiss"
-        >
-          {{ t('update.close') }}
-        </v-btn>
-
-        <v-btn
-          v-if="updateState === 'error'"
-          variant="flat"
-          color="primary"
-          @click="downloadAndInstall"
-        >
-          {{ t('update.retry') }}
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+        <template v-if="updateState === 'error'">
+          <Button variant="ghost" @click="dismiss">
+            {{ t('update.close') }}
+          </Button>
+          <Button @click="downloadAndInstall">
+            {{ t('update.retry') }}
+          </Button>
+        </template>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>

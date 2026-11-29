@@ -10,7 +10,7 @@
 
 ## 技术栈
 
-**前端：** Vue 3.5 + TypeScript 5.6 + Vuetify 4.0 + Vite 6.0 + Pinia 3.0
+**前端：** Vue 3.5 + TypeScript 5.6 + shadcn-vue（reka-ui + Tailwind CSS v4）+ Vite 6.0 + Pinia 3.0
 **后端：** Tauri v2 + Rust (Edition 2021) + Rodio 0.19 + SQLite
 
 ## 启动方式

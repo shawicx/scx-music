@@ -11,6 +11,8 @@ import { useMiniPlayer } from '../composables/useMiniPlayer'
 import LyricsDisplay from './LyricsDisplay.vue'
 import AppSlider from './common/AppSlider.vue'
 import CoverArt from './player/CoverArt.vue'
+import AppIcon from './common/AppIcon.vue'
+import { Switch } from './ui/switch'
 
 const emit = defineEmits<{ close: []; toggleQueue: [] }>()
 
@@ -21,11 +23,6 @@ const audioEffectsStore = useAudioEffectsStore()
 const { presets, currentPresetId: eqPresetId, enabled: eqEnabled } = storeToRefs(audioEffectsStore)
 const { switchPreset, setEnabled } = audioEffectsStore
 const eqPanelOpen = ref(false)
-
-// v-switch 的 update:model-value 类型为 boolean | null（indeterminate 态），null 时忽略
-function onEqToggle(v: boolean | null) {
-  if (v !== null) setEnabled(v)
-}
 const { playbackMode, toggleShuffle, cycleRepeat } = usePlaybackMode()
 const { enter: enterMini } = useMiniPlayer()
 
@@ -97,10 +94,10 @@ const repeatLabel = computed(() =>
     <!-- 顶栏 -->
     <div class="np-top">
       <button class="np-glass-btn close-btn" :aria-label="t('player.collapse')" @click="emit('close')">
-        <v-icon icon="mdi-chevron-down" size="18"></v-icon>
+        <AppIcon icon="mdi-chevron-down" :size="18"></AppIcon>
       </button>
       <button class="np-glass-btn" :aria-label="t('player.playQueue')" @click.stop="emit('toggleQueue')">
-        <v-icon icon="mdi-playlist-music-outline" size="16"></v-icon>
+        <AppIcon icon="mdi-playlist-music-outline" :size="16"></AppIcon>
       </button>
     </div>
 
@@ -145,7 +142,7 @@ const repeatLabel = computed(() =>
           :disabled="!currentSong"
           @click="toggleLike"
         >
-          <v-icon :icon="isLiked ? 'mdi-heart' : 'mdi-heart-outline'" size="18"></v-icon>
+          <AppIcon :icon="isLiked ? 'mdi-heart' : 'mdi-heart-outline'" :size="18"></AppIcon>
         </button>
         <div class="np-transport">
           <button
@@ -154,19 +151,19 @@ const repeatLabel = computed(() =>
             :aria-label="t('playbackMode.shuffle')"
             @click="toggleShuffle"
           >
-            <v-icon icon="mdi-shuffle" size="17"></v-icon>
+            <AppIcon icon="mdi-shuffle" :size="17"></AppIcon>
           </button>
           <button class="np-icobtn" :aria-label="t('player.previous')" @click="previous">
-            <v-icon icon="mdi-skip-previous" size="22"></v-icon>
+            <AppIcon icon="mdi-skip-previous" :size="22"></AppIcon>
           </button>
           <button class="np-play-main" :aria-label="t('player.play')" :disabled="!currentSong" @click="togglePlayPause">
-            <v-icon :icon="isPlaying ? 'mdi-pause' : 'mdi-play'" size="20"></v-icon>
+            <AppIcon :icon="isPlaying ? 'mdi-pause' : 'mdi-play'" :size="20"></AppIcon>
           </button>
           <button class="np-icobtn" :aria-label="t('player.next')" @click="next">
-            <v-icon icon="mdi-skip-next" size="22"></v-icon>
+            <AppIcon icon="mdi-skip-next" :size="22"></AppIcon>
           </button>
           <button class="np-icobtn" :class="{ on: playbackMode !== 'sequential' && playbackMode !== 'shuffle' }" :aria-label="repeatLabel" @click="cycleRepeat">
-            <v-icon :icon="playbackMode === 'repeat_one' ? 'mdi-repeat-once' : 'mdi-repeat'" size="17"></v-icon>
+            <AppIcon :icon="playbackMode === 'repeat_one' ? 'mdi-repeat-once' : 'mdi-repeat'" :size="17"></AppIcon>
           </button>
         </div>
         <div class="np-panel-right">
@@ -176,13 +173,11 @@ const repeatLabel = computed(() =>
               <div v-if="eqPanelOpen" class="eq-panel">
                 <div class="eq-panel-header">
                   <span class="eq-panel-title">{{ t('settings.eq.title') }}</span>
-                  <v-switch
+                  <Switch
+                    size="sm"
                     :model-value="eqEnabled"
-                    density="compact"
-                    color="primary"
-                    hide-details
                     :aria-label="t('settings.eq.enabled')"
-                    @update:model-value="onEqToggle"
+                    @update:model-value="setEnabled"
                   />
                 </div>
                 <button
@@ -203,11 +198,11 @@ const repeatLabel = computed(() =>
               </div>
             </Transition>
             <button class="np-icobtn" :aria-label="t('settings.eq.title')" @click.stop="eqPanelOpen = !eqPanelOpen">
-              <v-icon icon="mdi-tune-variant" size="17"></v-icon>
+              <AppIcon icon="mdi-tune-variant" :size="17"></AppIcon>
             </button>
           </div>
           <button class="np-icobtn" :aria-label="t('miniPlayer.enter')" @click="enterMini">
-            <v-icon icon="mdi-picture-in-picture-top-right" size="17"></v-icon>
+            <AppIcon icon="mdi-picture-in-picture-top-right" :size="17"></AppIcon>
           </button>
         </div>
       </div>
@@ -215,14 +210,14 @@ const repeatLabel = computed(() =>
       <!-- 歌词偏移步进条：面板内居中一行 -->
       <div v-if="lines.length > 0" class="offset-bar">
         <button aria-label="-0.1s" @click="adjustOffset(-0.1)">
-          <v-icon icon="mdi-minus" size="18" />
+          <AppIcon icon="mdi-minus" :size="18" />
         </button>
         <span class="offset-value num">{{ offsetLabel }}</span>
         <button aria-label="+0.1s" @click="adjustOffset(0.1)">
-          <v-icon icon="mdi-plus" size="18" />
+          <AppIcon icon="mdi-plus" :size="18" />
         </button>
         <button v-if="offsetSecs !== 0" :aria-label="t('lyrics.resetOffset')" @click="resetOffset">
-          <v-icon icon="mdi-restore" size="18" />
+          <AppIcon icon="mdi-restore" :size="18" />
         </button>
       </div>
     </div>

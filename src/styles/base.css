@@ -1,0 +1,25 @@
+/*
+ * 全局基础样式。
+ *
+ * 通用重置由 Tailwind preflight 承担（随 shadcn-vue 引入；此前由 Vuetify 的全局样式提供，
+ * 两者的 box-sizing、body 外边距、表单元素字体继承等规则等价）。这里只保留 preflight 没有、
+ * 而本项目手写界面仍在依赖的几条。
+ */
+
+/* 文本渲染：macOS 下抗锯齿 + 字距微调（原 Vuetify html 规则，去掉后字重观感会变粗） */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* 曲库搜索框：去掉 WebKit / Blink 原生搜索框外观与清除按钮，否则在 Tauri 的 WKWebView 里
+   会渲染成系统搜索框样式（原 Vuetify reset；preflight 只处理 ::-webkit-search-decoration） */
+input[type="search"] {
+  -webkit-appearance: textfield;
+  outline-offset: -2px;
+}
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration {
+  -webkit-appearance: none;
+}

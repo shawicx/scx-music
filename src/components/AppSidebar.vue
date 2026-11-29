@@ -6,6 +6,13 @@ import { useLibraryStore } from '../stores/library'
 import { useToast } from '../composables/useToast'
 import { useI18n } from '../composables/useI18n'
 import { useImportExport } from '../composables/useImportExport'
+import type { Playlist } from '../types'
+import AppIcon from './common/AppIcon.vue'
+import { Button } from './ui/button'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
+import { Input } from './ui/input'
+import { Spinner } from './ui/spinner'
 
 defineProps<{ activeView: string }>()
 const emit = defineEmits<{ navigate: [view: string]; resize: [width: number] }>()
@@ -39,9 +46,6 @@ const plCount = (id: string) => playlistSongs.value[id]?.length ?? 0
 
 const showAddDialog = ref(false)
 const newPlaylistName = ref('')
-const contextMenu = ref<{ show: boolean; x: number; y: number; playlistId: string; playlistName: string }>({
-  show: false, x: 0, y: 0, playlistId: '', playlistName: '',
-})
 const showRenameDialog = ref(false)
 const renameValue = ref('')
 const renamingPlaylistId = ref('')
@@ -90,15 +94,6 @@ function handlePlaylistClick(id: string) {
   emit('navigate', 'library')
 }
 
-function handleContextMenu(e: MouseEvent, pl: { id: string; name: string }) {
-  e.preventDefault()
-  contextMenu.value = { show: true, x: e.clientX, y: e.clientY, playlistId: pl.id, playlistName: pl.name }
-}
-
-function closeContextMenu() {
-  contextMenu.value.show = false
-}
-
 async function handleAddPlaylist() {
   const name = newPlaylistName.value.trim()
   if (!name) return
@@ -109,10 +104,9 @@ async function handleAddPlaylist() {
   showSuccess(t('toast.playlistCreated', { name }))
 }
 
-function startRename() {
-  renameValue.value = contextMenu.value.playlistName
-  renamingPlaylistId.value = contextMenu.value.playlistId
-  contextMenu.value.show = false
+function startRename(pl: Playlist) {
+  renameValue.value = pl.name
+  renamingPlaylistId.value = pl.id
   showRenameDialog.value = true
 }
 
@@ -124,26 +118,19 @@ function handleRename() {
   showSuccess(t('toast.playlistRenamed'))
 }
 
-function handleClearPlaylist() {
-  const pid = contextMenu.value.playlistId
-  contextMenu.value.show = false
-  clearPlaylist(pid)
+function handleClearPlaylist(pl: Playlist) {
+  clearPlaylist(pl.id)
 }
 
-function handleDelete() {
-  const { playlistId, playlistName } = contextMenu.value
-  if (playlistId === 'fav') return
-  contextMenu.value.show = false
-  deletePlaylist(playlistId)
-  showWarning(t('toast.playlistDeletedMsg', { name: playlistName }))
+function handleDelete(pl: Playlist) {
+  deletePlaylist(pl.id)
+  showWarning(t('toast.playlistDeletedMsg', { name: pl.name }))
 }
 
-async function handleImport() {
-  const pid = contextMenu.value.playlistId
-  contextMenu.value.show = false
-  isImporting.value = pid
+async function handleImport(pl: Playlist) {
+  isImporting.value = pl.id
   try {
-    const count = await importToPlaylist(pid)
+    const count = await importToPlaylist(pl.id)
     if (count !== undefined) {
       if (count > 0) {
         showSuccess(t('toast.songsImported', { count }))
@@ -156,20 +143,18 @@ async function handleImport() {
   }
 }
 
-function handleExportPlaylist() {
-  const { playlistId, playlistName } = contextMenu.value
-  contextMenu.value.show = false
-  exportPlaylist(playlistId, playlistName)
+function handleExportPlaylist(pl: Playlist) {
+  exportPlaylist(pl.id, pl.name)
 }
 </script>
 
 <template>
-  <aside class="sidebar" :class="{ dragging: isDragging }" @click="closeContextMenu">
+  <aside class="sidebar" :class="{ dragging: isDragging }">
     <div class="resize-handle" @mousedown.stop="startDrag" />
 
     <!-- 品牌 -->
     <div class="sb-brand">
-      <span class="mark"><v-icon icon="mdi-music" size="13"></v-icon></span>
+      <span class="mark"><AppIcon icon="mdi-music" :size="13"></AppIcon></span>
       <span class="name">scx-music</span>
     </div>
 
@@ -181,7 +166,7 @@ function handleExportPlaylist() {
         :aria-current="activePlaylistId === 'all' && activeView === 'library'"
         @click="handlePlaylistClick('all')"
       >
-        <v-icon icon="mdi-music" size="17"></v-icon>
+        <AppIcon icon="mdi-music" :size="17"></AppIcon>
         <span>{{ t('sidebar.allSongs') }}</span>
         <span class="count num">{{ allCount }}</span>
       </button>
@@ -190,7 +175,7 @@ function handleExportPlaylist() {
         :aria-current="activePlaylistId === 'fav' && activeView === 'library'"
         @click="handlePlaylistClick('fav')"
       >
-        <v-icon icon="mdi-heart-outline" size="17"></v-icon>
+        <AppIcon icon="mdi-heart-outline" :size="17"></AppIcon>
         <span>{{ t('sidebar.favorites') }}</span>
         <span class="count num">{{ favCount }}</span>
       </button>
@@ -199,27 +184,44 @@ function handleExportPlaylist() {
     <!-- 歌单 -->
     <nav class="sb-group sb-group-playlists" :aria-label="t('sidebar.playlists')">
       <div class="sb-group-label">{{ t('sidebar.playlists') }}</div>
-      <button
-        v-for="pl in customPlaylists"
-        :key="pl.id"
-        class="sb-item"
-        :aria-current="pl.id === activePlaylistId && activeView === 'library'"
-        @click="handlePlaylistClick(pl.id)"
-        @contextmenu="handleContextMenu($event, pl)"
-      >
-        <v-icon icon="mdi-playlist-music" size="17"></v-icon>
-        <span class="pl-name">{{ pl.name }}</span>
-        <v-progress-circular
-          v-if="isImporting === pl.id"
-          size="12"
-          width="1.5"
-          indeterminate
-          class="count"
-        />
-        <span v-else class="count num">{{ plCount(pl.id) }}</span>
-      </button>
+      <ContextMenu v-for="pl in customPlaylists" :key="pl.id">
+        <ContextMenuTrigger as-child>
+          <button
+            class="sb-item"
+            :aria-current="pl.id === activePlaylistId && activeView === 'library'"
+            @click="handlePlaylistClick(pl.id)"
+          >
+            <AppIcon icon="mdi-playlist-music" :size="17"></AppIcon>
+            <span class="pl-name">{{ pl.name }}</span>
+            <Spinner v-if="isImporting === pl.id" class="count size-3" />
+            <span v-else class="count num">{{ plCount(pl.id) }}</span>
+          </button>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem @select="handleImport(pl)">
+            <AppIcon icon="mdi-folder-open" :size="16" />
+            {{ t('sidebar.importFolder') }}
+          </ContextMenuItem>
+          <ContextMenuItem @select="handleExportPlaylist(pl)">
+            <AppIcon icon="mdi-export" :size="16" />
+            {{ t('sidebar.exportPlaylist') }}
+          </ContextMenuItem>
+          <ContextMenuItem @select="handleClearPlaylist(pl)">
+            <AppIcon icon="mdi-playlist-remove" :size="16" />
+            {{ t('sidebar.clearPlaylist') }}
+          </ContextMenuItem>
+          <ContextMenuItem @select="startRename(pl)">
+            <AppIcon icon="mdi-pencil" :size="16" />
+            {{ t('sidebar.rename') }}
+          </ContextMenuItem>
+          <ContextMenuItem variant="destructive" @select="handleDelete(pl)">
+            <AppIcon icon="mdi-delete" :size="16" />
+            {{ t('common.delete') }}
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
       <button class="sb-new" @click="showAddDialog = true">
-        <v-icon icon="mdi-plus" size="15"></v-icon>
+        <AppIcon icon="mdi-plus" :size="15"></AppIcon>
         <span>{{ t('sidebar.newPlaylist') }}</span>
       </button>
     </nav>
@@ -231,7 +233,7 @@ function handleExportPlaylist() {
         :aria-current="activeView === 'stats'"
         @click="emit('navigate', 'stats')"
       >
-        <v-icon icon="mdi-chart-timeline-variant" size="17"></v-icon>
+        <AppIcon icon="mdi-chart-timeline-variant" :size="17"></AppIcon>
         <span>{{ t('sidebar.listeningStats') }}</span>
       </button>
       <button
@@ -239,7 +241,7 @@ function handleExportPlaylist() {
         :aria-current="activeView === 'analysis'"
         @click="emit('navigate', 'analysis')"
       >
-        <v-icon icon="mdi-chart-bar" size="17"></v-icon>
+        <AppIcon icon="mdi-chart-bar" :size="17"></AppIcon>
         <span>{{ t('sidebar.analysis') }}</span>
       </button>
       <button
@@ -247,71 +249,52 @@ function handleExportPlaylist() {
         :aria-current="activeView === 'settings'"
         @click="emit('navigate', 'settings')"
       >
-        <v-icon icon="mdi-cog" size="17"></v-icon>
+        <AppIcon icon="mdi-cog" :size="17"></AppIcon>
         <span>{{ t('sidebar.settings') }}</span>
       </button>
     </nav>
 
-    <!-- Context menu -->
-    <v-menu
-      v-model="contextMenu.show"
-      :target="[contextMenu.x, contextMenu.y]"
-      :close-on-content-click="false"
-    >
-      <v-list density="compact" min-width="150">
-        <v-list-item prepend-icon="mdi-folder-open" :title="t('sidebar.importFolder')" @click="handleImport" />
-        <v-list-item prepend-icon="mdi-export" :title="t('sidebar.exportPlaylist')" @click="handleExportPlaylist" />
-        <v-list-item prepend-icon="mdi-playlist-remove" :title="t('sidebar.clearPlaylist')" @click="handleClearPlaylist" />
-        <v-list-item v-if="contextMenu.playlistId !== 'fav'" prepend-icon="mdi-pencil" :title="t('sidebar.rename')" @click="startRename" />
-        <v-list-item v-if="contextMenu.playlistId !== 'fav'" prepend-icon="mdi-delete" :title="t('common.delete')" @click="handleDelete" />
-      </v-list>
-    </v-menu>
-
     <!-- Add dialog -->
-    <v-dialog v-model="showAddDialog" width="400">
-      <v-card>
-        <v-card-title>{{ t('sidebar.newPlaylist') }}</v-card-title>
-        <v-card-text>
-          <v-text-field
-            v-model="newPlaylistName"
-            :label="t('sidebar.playlistName')"
-            density="compact"
-            variant="outlined"
-            hide-details
-            autofocus
-            @keyup.enter="handleAddPlaylist"
-          />
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="showAddDialog = false">{{ t('common.cancel') }}</v-btn>
-          <v-btn variant="flat" color="primary" @click="handleAddPlaylist">{{ t('common.create') }}</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <Dialog v-model:open="showAddDialog">
+      <DialogContent class="sm:max-w-[25rem]" :show-close-button="false" :aria-describedby="undefined">
+        <DialogHeader>
+          <DialogTitle>{{ t('sidebar.newPlaylist') }}</DialogTitle>
+        </DialogHeader>
+        <Input
+          v-model="newPlaylistName"
+          :placeholder="t('sidebar.playlistName')"
+          :aria-label="t('sidebar.playlistName')"
+          @keyup.enter="handleAddPlaylist"
+        />
+        <DialogFooter>
+          <DialogClose as-child>
+            <Button variant="ghost">{{ t('common.cancel') }}</Button>
+          </DialogClose>
+          <Button @click="handleAddPlaylist">{{ t('common.create') }}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <!-- Rename dialog -->
-    <v-dialog v-model="showRenameDialog" width="400">
-      <v-card>
-        <v-card-title>{{ t('sidebar.renamePlaylist') }}</v-card-title>
-        <v-card-text>
-          <v-text-field
-            v-model="renameValue"
-            :label="t('sidebar.playlistName')"
-            density="compact"
-            variant="outlined"
-            hide-details
-            autofocus
-            @keyup.enter="handleRename"
-          />
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="showRenameDialog = false">{{ t('common.cancel') }}</v-btn>
-          <v-btn variant="flat" color="primary" @click="handleRename">{{ t('common.confirm') }}</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <Dialog v-model:open="showRenameDialog">
+      <DialogContent class="sm:max-w-[25rem]" :show-close-button="false" :aria-describedby="undefined">
+        <DialogHeader>
+          <DialogTitle>{{ t('sidebar.renamePlaylist') }}</DialogTitle>
+        </DialogHeader>
+        <Input
+          v-model="renameValue"
+          :placeholder="t('sidebar.playlistName')"
+          :aria-label="t('sidebar.playlistName')"
+          @keyup.enter="handleRename"
+        />
+        <DialogFooter>
+          <DialogClose as-child>
+            <Button variant="ghost">{{ t('common.cancel') }}</Button>
+          </DialogClose>
+          <Button @click="handleRename">{{ t('common.confirm') }}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </aside>
 </template>
 
@@ -414,7 +397,7 @@ function handleExportPlaylist() {
   border: none;
   font-family: inherit;
 }
-.sb-item > :deep(.v-icon) {
+.sb-item > :deep(.app-icon) {
   flex-shrink: 0;
   opacity: 0.8;
 }
@@ -432,7 +415,7 @@ function handleExportPlaylist() {
   background: rgb(var(--accent-rgb) / 0.16);
   color: var(--text-1);
 }
-.sb-item[aria-current='true'] :deep(.v-icon) {
+.sb-item[aria-current='true'] :deep(.app-icon) {
   color: var(--accent);
   opacity: 1;
 }

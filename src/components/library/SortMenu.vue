@@ -1,18 +1,25 @@
 <script setup lang="ts">
 import type { SortBy } from '../../types'
 import { useI18n } from '../../composables/useI18n'
+import AppIcon from '../common/AppIcon.vue'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu'
 
-const props = defineProps<{
-  show: boolean
-  x: number
-  y: number
+defineProps<{
+  open: boolean
   sortBy: SortBy
   sortOrder: 'asc' | 'desc'
 }>()
 
 const emit = defineEmits<{
-  'update:show': [value: boolean]
-  'sort': [value: SortBy]
+  'update:open': [value: boolean]
+  sort: [value: SortBy]
 }>()
 
 const { t } = useI18n()
@@ -27,31 +34,28 @@ const sortOptions = [
 
 function handleSortBy(value: SortBy) {
   emit('sort', value)
-  emit('update:show', false)
 }
 </script>
 
 <template>
-  <v-menu
-    :model-value="show"
-    @update:model-value="emit('update:show', $event)"
-    :target="[x, y]"
-    :close-on-content-click="true"
-  >
-    <v-list density="compact" min-width="160">
-      <v-list-subheader>{{ t('library.sortBy') }}</v-list-subheader>
-      <v-list-item
-        v-for="option in sortOptions"
-        :key="option.value"
-        :prepend-icon="option.icon"
-        :title="t(option.labelKey)"
-        :active="props.sortBy === option.value"
-        @click="handleSortBy(option.value)"
-      >
-        <template v-if="props.sortBy === option.value && option.value !== 'default'" #append>
-          <v-icon :icon="props.sortOrder === 'asc' ? 'mdi-arrow-up' : 'mdi-arrow-down'" size="16" />
-        </template>
-      </v-list-item>
-    </v-list>
-  </v-menu>
+  <DropdownMenu :open="open" @update:open="emit('update:open', $event)">
+    <!-- 默认插槽放触发按钮，由调用方提供 -->
+    <DropdownMenuTrigger as-child>
+      <slot />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end" class="w-auto min-w-40">
+      <DropdownMenuLabel>{{ t('library.sortBy') }}</DropdownMenuLabel>
+      <DropdownMenuRadioGroup :model-value="sortBy" @update:model-value="(v) => handleSortBy(v as SortBy)">
+        <DropdownMenuRadioItem v-for="option in sortOptions" :key="option.value" :value="option.value">
+          <AppIcon :icon="option.icon" :size="16" />
+          <span class="flex-1">{{ t(option.labelKey) }}</span>
+          <AppIcon
+            v-if="sortBy === option.value && option.value !== 'default'"
+            :icon="sortOrder === 'asc' ? 'mdi-arrow-up' : 'mdi-arrow-down'"
+            :size="14"
+          />
+        </DropdownMenuRadioItem>
+      </DropdownMenuRadioGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>
 </template>

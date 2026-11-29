@@ -14,6 +14,8 @@ import VChart from 'vue-echarts'
 import { useAnalysisStore } from '../stores/analysis'
 import { useSettingsStore } from '../stores/settings'
 import { useI18n } from '../composables/useI18n'
+import AppIcon from './common/AppIcon.vue'
+import { Spinner } from './ui/spinner'
 
 use([BarChart, PieChart, TitleComponent, TooltipComponent, GridComponent, LegendComponent, CanvasRenderer])
 
@@ -164,14 +166,14 @@ const albumMax = computed(() => Math.max(1, ...(stats.value?.albumRanking.slice(
     <!-- 页头 -->
     <div class="page-head">
       <button class="ph-back" :aria-label="t('common.back')" @click="emit('back')">
-        <v-icon icon="mdi-chevron-left" size="18"></v-icon>
+        <AppIcon icon="mdi-chevron-left" :size="18"></AppIcon>
       </button>
       <h1 class="ph-title">{{ t('analysis.title') }}</h1>
     </div>
 
     <div class="statpage">
       <div v-if="loading" class="loading-state">
-        <v-progress-circular indeterminate color="primary" size="32" />
+        <Spinner class="size-8 text-primary" />
         <span>{{ t('analysis.loadingStats') }}</span>
       </div>
 

@@ -9,6 +9,7 @@ import DesktopLyricsSettings from './settings/DesktopLyricsSettings.vue'
 import ShortcutSettings from './settings/ShortcutSettings.vue'
 import DataManagementSettings from './settings/DataManagementSettings.vue'
 import StartupSettings from './settings/StartupSettings.vue'
+import AppIcon from './common/AppIcon.vue'
 
 const emit = defineEmits<{ back: [] }>()
 
@@ -46,7 +47,7 @@ watch(activeTab, async () => {
     <!-- 页头：返回 + 衬线标题 + 分组 tabbar -->
     <div class="page-head">
       <button class="ph-back" :aria-label="t('common.back')" @click="emit('back')">
-        <v-icon icon="mdi-chevron-left" size="18"></v-icon>
+        <AppIcon icon="mdi-chevron-left" :size="18"></AppIcon>
       </button>
       <h1 class="ph-title">{{ t('settings.title') }}</h1>
       <nav class="tabbar" role="tablist" :aria-label="t('settings.title')">
@@ -58,7 +59,7 @@ watch(activeTab, async () => {
           :aria-selected="activeTab === tab.id"
           @click="activeTab = tab.id"
         >
-          <v-icon :icon="tab.icon" size="14"></v-icon>
+          <AppIcon :icon="tab.icon" :size="14"></AppIcon>
           <span>{{ t(tab.label) }}</span>
         </button>
       </nav>

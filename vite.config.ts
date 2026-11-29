@@ -1,6 +1,5 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
-import vuetify from "vite-plugin-vuetify";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 
@@ -8,7 +7,7 @@ const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(async () => ({
-  plugins: [vue(), vuetify({ autoImport: true }), tailwindcss()],
+  plugins: [vue(), tailwindcss()],
 
   resolve: {
     alias: {
@@ -23,7 +22,8 @@ export default defineConfig(async () => ({
       output: {
         manualChunks: {
           vue: ["vue", "pinia"],
-          vuetify: ["vuetify"],
+          // shadcn-vue 组件的无头原语与图标库
+          "reka-ui": ["reka-ui", "@lucide/vue"],
           vueuse: ["@vueuse/core"],
           echarts: ["echarts", "vue-echarts"],
         },

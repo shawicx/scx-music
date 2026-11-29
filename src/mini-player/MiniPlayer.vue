@@ -10,6 +10,7 @@ import { useDraggableProgress } from '../composables/useDraggableProgress'
 import { applyAccentBroadcast, type AccentBroadcast } from '../composables/useTheme'
 import CoverArt from '../components/player/CoverArt.vue'
 import AppSlider from '../components/common/AppSlider.vue'
+import AppIcon from '../components/common/AppIcon.vue'
 
 const playerStore = usePlayerStore()
 const { t } = useI18n()
@@ -40,7 +41,8 @@ onMounted(async () => {
   await playerStore.getState()
   unlistenAccent = await listen<AccentBroadcast>('app:accent-changed', (e) => {
     applyAccentBroadcast(e.payload)
-    // 同步主题标记类（tokens.css 的 scx-dark/scx-light 挂载点）
+    // 同步主题标记类（tokens.css 的 scx-dark/scx-light 挂载点；dark 供 shadcn-vue 组件的明暗变体使用）
+    document.documentElement.classList.toggle('dark', e.payload.dark)
     document.documentElement.classList.toggle('scx-dark', e.payload.dark)
     document.documentElement.classList.toggle('scx-light', !e.payload.dark)
   })
@@ -69,14 +71,14 @@ onUnmounted(() => {
     <!-- hover 时右上角窗口控件（置于进度线上方） -->
     <div class="window-controls" :class="{ visible: hover }">
       <button :title="t('miniPlayer.alwaysOnTop')" @click.stop="toggleAlwaysOnTop">
-        <v-icon :icon="alwaysOnTop ? 'mdi-pin' : 'mdi-pin-off'" size="13"></v-icon>
+        <AppIcon :icon="alwaysOnTop ? 'mdi-pin' : 'mdi-pin-off'" :size="13"></AppIcon>
       </button>
       <button :title="t('miniPlayer.expand')" @click.stop="exit">
-        <v-icon icon="mdi-arrow-expand" size="13"></v-icon>
+        <AppIcon icon="mdi-arrow-expand" :size="13"></AppIcon>
       </button>
       <!-- 故意调用 exit() 而非 close()：避免误关闭应用，与展开按钮行为一致 -->
       <button :title="t('miniPlayer.close')" @click.stop="exit">
-        <v-icon icon="mdi-close" size="13"></v-icon>
+        <AppIcon icon="mdi-close" :size="13"></AppIcon>
       </button>
     </div>
 
@@ -91,13 +93,13 @@ onUnmounted(() => {
       </span>
       <span class="m-ctl">
         <button class="m-btn" :aria-label="t('player.previous')" :disabled="!currentSong" @click.stop="previous">
-          <v-icon icon="mdi-skip-previous" size="17"></v-icon>
+          <AppIcon icon="mdi-skip-previous" :size="17"></AppIcon>
         </button>
         <button class="m-play" :aria-label="t('player.play')" :disabled="!currentSong" @click.stop="togglePlayPause">
-          <v-icon :icon="isPlaying ? 'mdi-pause' : 'mdi-play'" size="15"></v-icon>
+          <AppIcon :icon="isPlaying ? 'mdi-pause' : 'mdi-play'" :size="15"></AppIcon>
         </button>
         <button class="m-btn" :aria-label="t('player.next')" :disabled="!currentSong" @click.stop="next">
-          <v-icon icon="mdi-skip-next" size="17"></v-icon>
+          <AppIcon icon="mdi-skip-next" :size="17"></AppIcon>
         </button>
       </span>
     </div>

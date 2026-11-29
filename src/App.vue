@@ -16,7 +16,6 @@ const StatsView = defineAsyncComponent(() => import('./components/StatsView.vue'
 const PlayerBar = defineAsyncComponent(() => import('./components/PlayerBar.vue'))
 const NowPlayingOverlay = defineAsyncComponent(() => import('./components/NowPlayingOverlay.vue'))
 const PlayQueueDrawer = defineAsyncComponent(() => import('./components/PlayQueueDrawer.vue'))
-import { useToast } from './composables/useToast'
 import { useI18n } from './composables/useI18n'
 import { usePageTransition } from './composables/usePageTransition'
 import { usePlayerExpand } from './composables/usePlayerExpand'
@@ -26,12 +25,14 @@ import { useGlobalShortcuts } from './composables/useGlobalShortcuts'
 import { startCoverAccentWatcher } from './composables/useTheme'
 import { isRestoreEnabled, rebuildSourceList, parsePosition } from './composables/useStartupOptions'
 import UpdateDialog from './components/UpdateDialog.vue'
+import { TooltipProvider } from './components/ui/tooltip'
+import { Toaster } from './components/ui/sonner'
+import 'vue-sonner/style.css'
 
 const settingsStore = useSettingsStore()
 const libraryStore = useLibraryStore()
 const playerStore = usePlayerStore()
 const audioEffectsStore = useAudioEffectsStore()
-const { toastMessage, toastVisible, toastColor } = useToast()
 const { initLocale } = useI18n()
 const { onEnter: onPageEnter, onLeave: onPageLeave } = usePageTransition()
 const { onEnter: onOverlayEnter, onLeave: onOverlayLeave } = usePlayerExpand()
@@ -192,7 +193,7 @@ const hasNativeMacBar = ref(false)
 </script>
 
 <template>
-  <v-app>
+  <TooltipProvider>
     <div
       class="app-shell"
       :class="{ 'no-titlebar': !isMac || hasNativeMacBar, 'native-mac-bar': hasNativeMacBar }"
@@ -223,22 +224,15 @@ const hasNativeMacBar = ref(false)
       </Transition>
     </div>
     <PlayQueueDrawer v-model="showQueue" />
-    <v-snackbar
-      v-model="toastVisible"
-      :color="toastColor"
-      :timeout="3000"
-      contained
-      location="bottom"
-      offset="76"
-      density="compact"
-      rounded="pill"
-      class="app-toast"
-      elevation="0"
-    >
-      {{ toastMessage }}
-    </v-snackbar>
+    <!-- Toast：底部居中，上沿避开 64px 播放条 -->
+    <Toaster
+      class="scx-toaster"
+      position="bottom-center"
+      :offset="{ bottom: 76 }"
+      :toast-options="{ classes: { toast: 'scx-toast' } }"
+    />
     <UpdateDialog />
-  </v-app>
+  </TooltipProvider>
 </template>
 
 <style>
@@ -266,9 +260,10 @@ html, body, #app {
   background-clip: content-box;
 }
 
-/* Tooltip 皮肤：玻璃胶囊（匹配浮层玻璃语言） */
-.v-tooltip .v-overlay__content.scx-tip {
+/* Tooltip 皮肤：玻璃胶囊（匹配浮层玻璃语言）。项目级覆盖写在层外，优先于 Tailwind 工具类 */
+.scx-tip {
   background: var(--glass-bg);
+  color: var(--text-1);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
   border: 1px solid var(--glass-border);
@@ -276,24 +271,33 @@ html, body, #app {
   font-size: var(--text-sm);
   letter-spacing: 0.02em;
   padding: 5px 10px;
-  color: var(--text-1);
   box-shadow: var(--shadow-pop);
+}
+/* 胶囊不带箭头（TooltipArrow 渲染为一个包着 svg 的 span） */
+.scx-tip > span {
+  display: none;
 }
 
-/* Toast：玻璃胶囊，底部居中 */
-.v-snackbar.v-overlay .v-snackbar__content {
-  padding: 0;
+/* Toast：玻璃胶囊，底部居中。vue-sonner 在节点上写内联样式，故需要 !important */
+.scx-toaster {
+  font-family: var(--font-ui);
 }
-.app-toast .v-snackbar__wrapper {
-  background: var(--glass-bg);
+.scx-toast {
+  background: var(--glass-bg) !important;
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
-  border: 1px solid var(--glass-border);
-  color: var(--text-1);
+  border: 1px solid var(--glass-border) !important;
+  border-radius: var(--radius-pill) !important;
+  color: var(--text-1) !important;
   box-shadow: var(--shadow-pop);
   font-size: var(--text-md);
-  min-width: 0;
-  padding: 8px 18px;
+  min-width: 0 !important;
+  padding: 8px 18px !important;
+}
+/* 玻璃质感正在播放：html → body → app-shell 整链透明，桌面经原生毛玻璃透出
+   （body 的背景色来自 shadcn-vue 的 base 层） */
+body.np-glass {
+  background-color: transparent;
 }
 </style>
 
@@ -319,11 +323,8 @@ html, body, #app {
 .app-shell.no-titlebar {
   grid-template-rows: 0 1fr 64px;
 }
-/* 玻璃质感正在播放：整链透明，桌面经原生毛玻璃透出（表面已 v-show 隐藏） */
+/* 玻璃质感正在播放：表面透明（body 一并透明，见上方全局样式） */
 :global(body.np-glass) .app-shell {
-  background: transparent;
-}
-:global(body.np-glass) .v-application {
   background: transparent;
 }
 .app-titlebar { grid-area: tb; }

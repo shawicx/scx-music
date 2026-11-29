@@ -104,7 +104,7 @@ UI -> useLibraryStore.importToPlaylist()
 |------|------|--------|
 | usePlayerStore | 播放器状态 | 进度跟踪 (500ms)、队列管理、事件监听、状态恢复 |
 | useLibraryStore | 音乐库 | Bootstrap 加载、搜索/筛选/排序、播放列表 CRUD |
-| useSettingsStore | 设置主题 | Vuetify 主题、系统检测、数据库持久化 |
+| useSettingsStore | 设置主题 | CSS 设计令牌（useTheme 写 `<html>` 标记类与 `--accent` 变量组）、系统检测、数据库持久化 |
 | useLyrics | 歌词 | LRC 解析、多源获取、实时同步 |
 | audio/ | 音频引擎 | Rodio 封装、线程安全、设备切换 |
 | analyzer.rs | 频谱分析（后端保留，前端展示 2026-09-19 移除待重设计） | 1024 点 FFT→对数分箱 64 bins→f32 dB 归一化、60fps 推送。Channel<T> 点对点，channel 销毁即停推 |

@@ -5,6 +5,10 @@ import { useGlobalShortcuts } from '../../composables/useGlobalShortcuts'
 import { useToast } from '../../composables/useToast'
 import { useI18n } from '../../composables/useI18n'
 import KeyCaptureField from './KeyCaptureField.vue'
+import { Button } from '../ui/button'
+import { Card } from '../ui/card'
+import { Separator } from '../ui/separator'
+import AppIcon from '../common/AppIcon.vue'
 
 interface ShortcutDefault {
   id: string
@@ -102,14 +106,14 @@ onMounted(loadAll)
 </script>
 
 <template>
-  <v-card class="settings-card" variant="flat" color="surface">
+  <Card class="settings-card gap-0">
     <div class="card-header">
-      <v-icon icon="mdi-keyboard-settings" size="18" class="card-icon" />
+      <AppIcon icon="mdi-keyboard-settings" :size="18" class="card-icon" />
       <span class="card-title">{{ t('settings.shortcuts.title') }}</span>
     </div>
 
-    <v-list density="compact" bg-color="transparent" class="shortcuts-list">
-      <v-list-subheader>{{ t('settings.shortcuts.group.media') }}</v-list-subheader>
+    <div class="shortcuts-list">
+      <div class="list-subheader">{{ t('settings.shortcuts.group.media') }}</div>
       <KeyCaptureField
         v-for="action in mediaActions"
         :key="action.id"
@@ -121,9 +125,9 @@ onMounted(loadAll)
         @toggle-enabled="onToggleEnabled"
       />
 
-      <v-divider class="my-2" />
+      <Separator class="my-2" />
 
-      <v-list-subheader>{{ t('settings.shortcuts.group.app') }}</v-list-subheader>
+      <div class="list-subheader">{{ t('settings.shortcuts.group.app') }}</div>
       <KeyCaptureField
         v-for="action in appActions"
         :key="action.id"
@@ -134,16 +138,17 @@ onMounted(loadAll)
         @rebind="onRebind"
         @toggle-enabled="onToggleEnabled"
       />
-    </v-list>
+    </div>
 
     <div class="shortcuts-hint">{{ t('settings.shortcuts.subtitle') }}</div>
 
     <div class="action-row">
-      <v-btn color="error" variant="text" prepend-icon="mdi-restore" @click="onResetAll">
+      <Button variant="ghost" class="text-destructive hover:bg-destructive/10 hover:text-destructive" @click="onResetAll">
+        <AppIcon icon="mdi-restore" :size="16" />
         {{ t('settings.shortcuts.resetAll') }}
-      </v-btn>
+      </Button>
     </div>
-  </v-card>
+  </Card>
 </template>
 
 <style src="../../styles/settings-card.css"></style>
@@ -153,10 +158,18 @@ onMounted(loadAll)
   padding: 0;
 }
 
+.list-subheader {
+  padding: 10px 8px 2px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+
 .shortcuts-hint {
   margin-top: 16px;
   font-size: var(--text-sm);
-  color: var(--v-text-secondary);
+  color: var(--text-2);
   line-height: 1.5;
 }
 

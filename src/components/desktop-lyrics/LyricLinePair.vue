@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import type { LrcLine } from '../../composables/useLyrics'
 import type { GlowStrength } from '../../composables/useDesktopLyrics'
-import { themeMeta } from '../../plugins/vuetify'
+import { themeMeta } from '../../constants/theme'
 
 interface Props {
   current: LrcLine | null

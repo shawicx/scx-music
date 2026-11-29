@@ -3,6 +3,11 @@ import { ref, onMounted } from 'vue'
 import { useStartupOptions } from '../../composables/useStartupOptions'
 import { useToast } from '../../composables/useToast'
 import { useI18n } from '../../composables/useI18n'
+import AppIcon from '../common/AppIcon.vue'
+import { Card } from '../ui/card'
+import { Separator } from '../ui/separator'
+import { Spinner } from '../ui/spinner'
+import { Switch } from '../ui/switch'
 
 const { t } = useI18n()
 const { getAutostart, setAutostart, isRestoreEnabled, setRestoreEnabled } = useStartupOptions()
@@ -25,8 +30,7 @@ onMounted(async () => {
   }
 })
 
-async function onAutostartChange(val: boolean | null) {
-  const enabled = val === true
+async function onAutostartChange(enabled: boolean) {
   const prev = autostart.value
   autostart.value = enabled
   try {
@@ -39,8 +43,7 @@ async function onAutostartChange(val: boolean | null) {
   }
 }
 
-async function onRestoreChange(val: boolean | null) {
-  const enabled = val === true
+async function onRestoreChange(enabled: boolean) {
   const prev = restorePlayback.value
   restorePlayback.value = enabled
   try {
@@ -53,9 +56,9 @@ async function onRestoreChange(val: boolean | null) {
 </script>
 
 <template>
-  <v-card class="settings-card" variant="flat" color="surface">
+  <Card class="settings-card gap-0">
     <div class="card-header">
-      <v-icon icon="mdi-power" size="18" class="card-icon" />
+      <AppIcon icon="mdi-power" :size="18" class="card-icon" />
       <span class="card-title">{{ t('settings.startupTitle') }}</span>
     </div>
 
@@ -64,35 +67,31 @@ async function onRestoreChange(val: boolean | null) {
         <div class="switch-label">{{ t('settings.autostart') }}</div>
         <div class="switch-desc">{{ t('settings.autostartDesc') }}</div>
       </div>
-      <v-switch
+      <Spinner v-if="loading" class="switch-spinner" />
+      <Switch
+        v-else
         :model-value="autostart"
-        :loading="loading"
-        :disabled="loading"
-        color="primary"
-        hide-details
-        density="compact"
+        :aria-label="t('settings.autostart')"
         @update:model-value="onAutostartChange"
       />
     </div>
 
-    <v-divider class="switch-divider" />
+    <Separator />
 
     <div class="switch-row">
       <div class="switch-text">
         <div class="switch-label">{{ t('settings.restorePlayback') }}</div>
         <div class="switch-desc">{{ t('settings.restorePlaybackDesc') }}</div>
       </div>
-      <v-switch
+      <Spinner v-if="loading" class="switch-spinner" />
+      <Switch
+        v-else
         :model-value="restorePlayback"
-        :loading="loading"
-        :disabled="loading"
-        color="primary"
-        hide-details
-        density="compact"
+        :aria-label="t('settings.restorePlayback')"
         @update:model-value="onRestoreChange"
       />
     </div>
-  </v-card>
+  </Card>
 </template>
 
 <style src="../../styles/settings-card.css"></style>
@@ -113,16 +112,17 @@ async function onRestoreChange(val: boolean | null) {
 .switch-label {
   font-size: var(--text-md);
   font-weight: 500;
-  color: rgb(var(--v-theme-on-background));
+  color: var(--text-1);
 }
 
 .switch-desc {
   font-size: var(--text-xs);
-  color: var(--v-text-secondary);
+  color: var(--text-2);
   margin-top: 2px;
 }
 
-.switch-divider {
-  margin: 0;
+/* 读取设置期间用指示器占位，开关位置保持稳定 */
+.switch-spinner {
+  color: var(--text-3);
 }
 </style>

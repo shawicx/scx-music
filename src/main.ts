@@ -1,8 +1,9 @@
 import './styles/tailwind.css'
 import './styles/tokens.css'
+import './styles/base.css'
+import '@mdi/font/css/materialdesignicons.css'
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import vuetify from './plugins/vuetify'
 import i18n from './i18n'
 
 async function bootstrap() {
@@ -20,7 +21,6 @@ async function bootstrap() {
   const pinia = createPinia()
 
   app.use(pinia)
-  app.use(vuetify)
   app.use(i18n)
   app.mount('#app')
 }

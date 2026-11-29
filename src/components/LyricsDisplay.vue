@@ -100,16 +100,16 @@ function onClickLine(line: LrcLine) {
   padding: 8px 0;
   font-size: 18px;
   line-height: 1.6;
-  color: var(--np-fg-3, rgba(var(--v-theme-on-background), 0.3));
+  color: var(--np-fg-3, color-mix(in srgb, var(--text-1) 30%, transparent));
   cursor: pointer;
   text-align: left;
   transition: color 0.4s, opacity 0.4s;
 }
 .lyric-line:hover {
-  color: var(--np-fg-2, rgba(var(--v-theme-on-background), 0.55));
+  color: var(--np-fg-2, color-mix(in srgb, var(--text-1) 55%, transparent));
 }
 .lyric-line.active {
-  color: var(--np-fg, rgb(var(--v-theme-on-background)));
+  color: var(--np-fg, var(--text-1));
   font-family: var(--font-display);
   font-size: 26px;
   font-weight: 560;
@@ -122,7 +122,7 @@ function onClickLine(line: LrcLine) {
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: var(--np-fg-3, var(--v-text-muted));
+  color: var(--np-fg-3, var(--text-3));
   font-size: var(--text-md);
 }
 .lyrics-skeleton {
@@ -134,7 +134,7 @@ function onClickLine(line: LrcLine) {
 .skeleton-line {
   height: 14px;
   border-radius: 7px;
-  background: var(--np-fg-3, rgba(var(--v-theme-on-background), 0.08));
+  background: var(--np-fg-3, color-mix(in srgb, var(--text-1) 8%, transparent));
   animation: skeleton-pulse 1.5s ease-in-out infinite;
 }
 .skeleton-line:nth-child(2) { width: 75%; }

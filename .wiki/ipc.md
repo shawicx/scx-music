@@ -205,7 +205,8 @@ App.vue onMounted
 -> invokeCommand('set_setting', {key: 'theme_color', value: name})
 -> commands/settings.rs::set_setting()
 -> 数据库更新
--> Vuetify 主题系统响应
+-> useTheme 响应：回退强调色写入 --accent 变量组（shadcn 组件的 primary / ring 跟随）
+   明暗模式切换则同时切换 <html> 上的 dark / scx-dark / scx-light 标记类
 -> UI 更新
 ```
 

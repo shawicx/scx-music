@@ -19,6 +19,8 @@ import { useI18n } from '../composables/useI18n'
 import type { ListeningRange } from '../types'
 import SegControl from './common/SegControl.vue'
 import ReportTab from './ReportTab.vue'
+import AppIcon from './common/AppIcon.vue'
+import { Spinner } from './ui/spinner'
 
 use([
   BarChart, PieChart, LineChart, HeatmapChart,
@@ -208,7 +210,7 @@ function switchRange(range: string | number) {
     <!-- 页头：返回 + 衬线标题 + 分页 + 时间范围 -->
     <div class="page-head">
       <button class="ph-back" :aria-label="t('common.back')" @click="emit('back')">
-        <v-icon icon="mdi-chevron-left" size="18"></v-icon>
+        <AppIcon icon="mdi-chevron-left" :size="18"></AppIcon>
       </button>
       <h1 class="ph-title">{{ t('stats.title') }}</h1>
       <div class="page-tools">
@@ -236,7 +238,7 @@ function switchRange(range: string | number) {
 
     <div v-if="activeTab === 'stats'" class="statpage">
       <div v-if="loading" class="loading-state">
-        <v-progress-circular indeterminate color="primary" size="32" />
+        <Spinner class="size-8 text-primary" />
         <span>{{ t('stats.loadingStats') }}</span>
       </div>
 

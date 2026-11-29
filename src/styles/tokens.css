@@ -40,8 +40,8 @@
 }
 
 /* ===== 暗色：材质层级 =====
- * 标记类挂在 <html> 上（useTheme 按 isDark 切换），不依赖 Vuetify 主题类名——
- * Vuetify 的类名是 v-theme--{主题键名}（如 v-theme--teal-dark），并非 v-theme--dark。 */
+ * 标记类 scx-dark / scx-light 挂在 <html> 上（useTheme 按 isDark 切换）。
+ * shadcn-vue 组件另有自己的 dark 标记类，由 useTheme 一并维护，见 styles/tailwind.css。 */
 html.scx-dark {
   color-scheme: dark;
   --surface-0: #131318;                 /* 侧栏底色 */

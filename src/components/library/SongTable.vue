@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { Song } from '../../types'
 import { useI18n } from '../../composables/useI18n'
 import VirtualSongTable from './VirtualSongTable.vue'
+import AppIcon from '../common/AppIcon.vue'
 
 const props = defineProps<{
   songs: Song[]
@@ -68,7 +69,7 @@ const useVirtual = computed(() => props.virtualEnabled ?? props.songs.length > 1
           :aria-label="t('player.addToFavorite')"
           @click.stop="emit('toggleLike', song.id)"
         >
-          <v-icon :icon="likedIds?.has(song.id) ? 'mdi-heart' : 'mdi-heart-outline'" size="15"></v-icon>
+          <AppIcon :icon="likedIds?.has(song.id) ? 'mdi-heart' : 'mdi-heart-outline'" :size="15"></AppIcon>
         </button>
       </div>
       <div class="col-dur" @click="emit('songClick', i)">{{ song.duration }}</div>

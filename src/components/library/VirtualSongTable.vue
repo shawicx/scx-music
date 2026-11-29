@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { Song } from '../../types'
 import { useVirtualScroll } from '../../utils/virtualScroll'
 import { useI18n } from '../../composables/useI18n'
+import AppIcon from '../common/AppIcon.vue'
 
 const props = defineProps<{
   songs: Song[]
@@ -101,7 +102,7 @@ defineExpose({
               :aria-label="t('player.addToFavorite')"
               @click.stop="emit('toggleLike', song.id)"
             >
-              <v-icon :icon="likedIds?.has(song.id) ? 'mdi-heart' : 'mdi-heart-outline'" size="15"></v-icon>
+              <AppIcon :icon="likedIds?.has(song.id) ? 'mdi-heart' : 'mdi-heart-outline'" :size="15"></AppIcon>
             </button>
           </div>
           <div class="col-dur" @click="emit('songClick', index)">{{ song.duration }}</div>

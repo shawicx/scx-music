@@ -12,6 +12,17 @@ import { useDraggableProgress } from '../composables/useDraggableProgress'
 import { useMiniPlayer } from '../composables/useMiniPlayer'
 import { useSleepTimer } from '../composables/useSleepTimer'
 import { useI18n } from '../composables/useI18n'
+import AppIcon from './common/AppIcon.vue'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu'
 
 const emit = defineEmits<{ expand: []; toggleQueue: [] }>()
 
@@ -155,7 +166,7 @@ const repeatLabel = computed(() =>
           :aria-label="t('player.play')"
           @click.stop="togglePlayPause"
         >
-          <v-icon :icon="isPlaying ? 'mdi-pause' : 'mdi-play'" size="18"></v-icon>
+          <AppIcon :icon="isPlaying ? 'mdi-pause' : 'mdi-play'" :size="18"></AppIcon>
         </button>
         <IconButtonWithTooltip
           icon="mdi-skip-next"
@@ -211,36 +222,35 @@ const repeatLabel = computed(() =>
         size="small"
         @click.stop="enterMini"
       />
-      <v-menu v-model="sleepMenuOpen" :close-on-content-click="false" location="top">
-        <template #activator="{ props: menuProps }">
+      <DropdownMenu v-model:open="sleepMenuOpen">
+        <DropdownMenuTrigger as-child>
           <IconButtonWithTooltip
-            v-bind="menuProps"
             icon="mdi-power-sleep"
             :active="sleepTimerActive"
             :tooltip="sleepTooltip"
             size="small"
             @click.stop
           />
-        </template>
-        <v-list density="compact" min-width="160">
-          <v-list-subheader>{{ t('player.sleepTimer.title') }}</v-list-subheader>
-          <v-list-item
-            v-for="opt in durationOptions"
-            :key="opt.minutes"
-            :title="t('player.sleepTimer.minutes', { count: opt.minutes })"
-            :active="totalMinutes === opt.minutes"
-            @click="onSelectSleepDuration(opt.minutes)"
-          />
-          <v-divider />
-          <v-list-item
-            v-if="sleepTimerActive"
-            prepend-icon="mdi-close"
-            :title="t('player.sleepTimer.cancel')"
-            base-color="error"
-            @click="onCancelSleepTimer"
-          />
-        </v-list>
-      </v-menu>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" align="end" class="w-auto min-w-40">
+          <DropdownMenuLabel>{{ t('player.sleepTimer.title') }}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            :model-value="totalMinutes"
+            @update:model-value="(v) => onSelectSleepDuration(Number(v))"
+          >
+            <DropdownMenuRadioItem v-for="opt in durationOptions" :key="opt.minutes" :value="opt.minutes">
+              {{ t('player.sleepTimer.minutes', { count: opt.minutes }) }}
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <template v-if="sleepTimerActive">
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" @select="onCancelSleepTimer">
+              <AppIcon icon="mdi-close" :size="16" />
+              {{ t('player.sleepTimer.cancel') }}
+            </DropdownMenuItem>
+          </template>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <div class="vol-group">
         <IconButtonWithTooltip
           :icon="isMuted ? 'mdi-volume-off' : 'mdi-volume-high'"
@@ -343,8 +353,7 @@ const repeatLabel = computed(() =>
 .pb-heart {
   flex-shrink: 0;
 }
-.pb-heart :deep(.ib-active),
-.pb-heart :deep(.v-btn--variant-plain .v-icon) {
+.pb-heart :deep(.ib-btn) {
   color: var(--accent);
 }
 
@@ -389,8 +398,8 @@ const repeatLabel = computed(() =>
   cursor: default;
 }
 /* 激活态按钮：accent 着色 */
-.pb-transport :deep(.ib-active .v-icon),
-.pb-right :deep(.ib-active .v-icon) {
+.pb-transport :deep(.ib-active),
+.pb-right :deep(.ib-active) {
   color: var(--accent);
 }
 .pb-progress {

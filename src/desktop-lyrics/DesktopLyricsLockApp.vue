@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useDesktopLyrics } from '../composables/useDesktopLyrics'
+import AppIcon from '../components/common/AppIcon.vue'
 
 const { toggleLock, isDark } = useDesktopLyrics()
 
@@ -11,7 +12,7 @@ function onClick() {
 
 <template>
   <button class="lock-window-btn" :class="{ light: !isDark }" :title="'解锁'" @click="onClick">
-    <v-icon icon="mdi-lock" size="20" />
+    <AppIcon icon="mdi-lock" :size="20" />
   </button>
 </template>
 

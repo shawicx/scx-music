@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { getCoverUrl } from '../../composables/useCoverArt'
+import AppIcon from '../common/AppIcon.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -36,7 +37,7 @@ watch(
 
 <template>
   <div class="cover-art-box" :style="{ background: coverUrl ? 'transparent' : fallbackGradient }">
-    <v-icon
+    <AppIcon
       v-if="!coverUrl"
       icon="mdi-music-note"
       :size="iconSize"

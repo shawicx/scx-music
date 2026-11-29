@@ -6,6 +6,13 @@ import { useI18n } from '../../composables/useI18n'
 import { useImportExport } from '../../composables/useImportExport'
 import { useCache } from '../../composables/useCache'
 import { formatFileSize } from '../../utils/format'
+import AppIcon from '../common/AppIcon.vue'
+import { Button } from '../ui/button'
+import { Card } from '../ui/card'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
+import { Separator } from '../ui/separator'
+import { Spinner } from '../ui/spinner'
 
 const { t } = useI18n()
 const toast = useToast()
@@ -40,7 +47,7 @@ const cacheConfirm = ref<{
   action: null,
 })
 
-// v-select 选项：预解析 i18n 标签（避免 v-select 直接渲染 key 字符串）
+// 选项标签预解析（随语言切换更新）
 const retentionOptions = computed(() => [
   { value: '30d' as RetentionOption, title: t('settings.cacheManagement.playHistory.retentionOptions.30d') },
   { value: '90d' as RetentionOption, title: t('settings.cacheManagement.playHistory.retentionOptions.90d') },
@@ -143,49 +150,45 @@ async function confirmRestore() {
 </script>
 
 <template>
-  <v-card class="settings-card" variant="flat" color="surface">
+  <Card class="settings-card gap-0">
     <div class="card-header">
-      <v-icon icon="mdi-database" size="18" class="card-icon" />
+      <AppIcon icon="mdi-database" :size="18" class="card-icon" />
       <span class="card-title">{{ t('settings.dataManagement') }}</span>
     </div>
     <div class="action-row">
-      <v-btn
-        variant="outlined"
-        prepend-icon="mdi-upload"
-        :loading="isBackupLoading"
-        @click="handleExportBackup"
-      >
+      <Button variant="outline" :disabled="isBackupLoading" @click="handleExportBackup">
+        <Spinner v-if="isBackupLoading" />
+        <AppIcon v-else icon="mdi-upload" :size="16" />
         {{ t('settings.backupLibrary') }}
-      </v-btn>
-      <v-btn
-        variant="outlined"
-        prepend-icon="mdi-download"
-        :loading="isBackupLoading"
-        @click="handleRestoreBackup"
-      >
+      </Button>
+      <Button variant="outline" :disabled="isBackupLoading" @click="handleRestoreBackup">
+        <Spinner v-if="isBackupLoading" />
+        <AppIcon v-else icon="mdi-download" :size="16" />
         {{ t('settings.restoreLibrary') }}
-      </v-btn>
+      </Button>
     </div>
-  </v-card>
+  </Card>
 
-  <v-card class="settings-card" variant="flat" color="surface">
+  <Card class="settings-card gap-0">
     <div class="card-header">
-      <v-icon icon="mdi-cog-transfer" size="18" class="card-icon" />
+      <AppIcon icon="mdi-cog-transfer" :size="18" class="card-icon" />
       <span class="card-title">{{ t('settings.settingsTransfer') }}</span>
     </div>
     <div class="action-row">
-      <v-btn variant="outlined" prepend-icon="mdi-upload" @click="exportSettings">
+      <Button variant="outline" @click="exportSettings">
+        <AppIcon icon="mdi-upload" :size="16" />
         {{ t('settings.exportSettingsBtn') }}
-      </v-btn>
-      <v-btn variant="outlined" prepend-icon="mdi-download" @click="importSettings">
+      </Button>
+      <Button variant="outline" @click="importSettings">
+        <AppIcon icon="mdi-download" :size="16" />
         {{ t('settings.importSettingsBtn') }}
-      </v-btn>
+      </Button>
     </div>
-  </v-card>
+  </Card>
 
-  <v-card class="settings-card" variant="flat" color="surface">
+  <Card class="settings-card gap-0">
     <div class="card-header">
-      <v-icon icon="mdi-broom" size="18" class="card-icon" />
+      <AppIcon icon="mdi-broom" :size="18" class="card-icon" />
       <span class="card-title">{{ t('settings.cacheManagement.title') }}</span>
     </div>
 
@@ -203,17 +206,17 @@ async function confirmRestore() {
           }}
         </span>
       </div>
-      <v-btn
-        variant="outlined"
-        :loading="loading.lyrics"
+      <Button
+        variant="outline"
         :disabled="!lyricsStats || lyricsStats.total === 0"
         @click="openLyricsConfirm"
       >
-        {{ t('settings.cacheManagement.lyricsCache.clearBtn') }}
-      </v-btn>
+        <Spinner v-if="loading.lyrics" />
+        <template v-else>{{ t('settings.cacheManagement.lyricsCache.clearBtn') }}</template>
+      </Button>
     </div>
 
-    <v-divider />
+    <Separator />
 
     <div class="cache-item">
       <div class="cache-item-info">
@@ -226,17 +229,17 @@ async function confirmRestore() {
           }}
         </span>
       </div>
-      <v-btn
-        variant="outlined"
-        :loading="loading.orphan"
+      <Button
+        variant="outline"
         :disabled="!lyricsStats || lyricsStats.orphanCount === 0"
         @click="clearOrphanLyrics"
       >
-        {{ t('settings.cacheManagement.orphanLyrics.clearBtn') }}
-      </v-btn>
+        <Spinner v-if="loading.orphan" />
+        <template v-else>{{ t('settings.cacheManagement.orphanLyrics.clearBtn') }}</template>
+      </Button>
     </div>
 
-    <v-divider />
+    <Separator />
 
     <div class="cache-item">
       <div class="cache-item-info">
@@ -255,23 +258,24 @@ async function confirmRestore() {
         </span>
       </div>
       <div class="cache-item-actions">
-        <v-select
-          v-model="historyRetention"
-          :items="retentionOptions"
-          item-value="value"
-          item-title="title"
-          density="compact"
-          variant="outlined"
-          hide-details
-          class="retention-select"
-        />
-        <v-btn variant="outlined" :loading="loading.history" @click="openHistoryConfirm">
-          {{ t('settings.cacheManagement.playHistory.clearBtn') }}
-        </v-btn>
+        <Select v-model="historyRetention">
+          <SelectTrigger class="retention-select" :aria-label="t('settings.cacheManagement.playHistory.retention')">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="opt in retentionOptions" :key="opt.value" :value="opt.value">
+              {{ opt.title }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <Button variant="outline" :disabled="loading.history" @click="openHistoryConfirm">
+          <Spinner v-if="loading.history" />
+          <template v-else>{{ t('settings.cacheManagement.playHistory.clearBtn') }}</template>
+        </Button>
       </div>
     </div>
 
-    <v-divider />
+    <Separator />
 
     <div class="cache-item">
       <div class="cache-item-info">
@@ -287,69 +291,77 @@ async function confirmRestore() {
           }}
         </span>
       </div>
-      <v-btn
-        variant="outlined"
-        :loading="loading.cover"
+      <Button
+        variant="outline"
         :disabled="!coverStats || coverStats.total === 0"
         @click="openCoverConfirm"
       >
-        {{ t('settings.cacheManagement.coverCache.clearBtn') }}
-      </v-btn>
+        <Spinner v-if="loading.cover" />
+        <template v-else>{{ t('settings.cacheManagement.coverCache.clearBtn') }}</template>
+      </Button>
     </div>
-  </v-card>
+  </Card>
 
-  <v-dialog v-model="showRestoreDialog" width="400">
-    <v-card>
-      <v-card-title>{{ t('settings.restoreLibrary') }}</v-card-title>
-      <v-card-text>
-        <p class="restore-warning">{{ t('importExport.replaceWarning') }}</p>
-        <div class="mode-toggle" style="margin-top: 16px">
-          <button
-            :class="['mode-button', { active: restoreStrategy === 'replace' }]"
-            @click="restoreStrategy = 'replace'"
-          >
-            <v-icon icon="mdi-refresh" size="16" />
-            <span class="mode-label">{{ t('importExport.replaceLabel') }}</span>
-          </button>
-          <button
-            :class="['mode-button', { active: restoreStrategy === 'merge' }]"
-            @click="restoreStrategy = 'merge'"
-          >
-            <v-icon icon="mdi-merge" size="16" />
-            <span class="mode-label">{{ t('importExport.mergeLabel') }}</span>
-          </button>
-        </div>
-      </v-card-text>
-      <v-card-actions>
-        <v-spacer />
-        <v-btn variant="text" @click="showRestoreDialog = false">{{ t('common.cancel') }}</v-btn>
-        <v-btn variant="flat" color="primary" @click="confirmRestore">{{ t('common.confirm') }}</v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+  <!-- 恢复曲库：选择覆盖 / 合并 -->
+  <Dialog v-model:open="showRestoreDialog">
+    <DialogContent class="sm:max-w-[25rem]" :show-close-button="false">
+      <DialogHeader>
+        <DialogTitle>{{ t('settings.restoreLibrary') }}</DialogTitle>
+      </DialogHeader>
+      <DialogDescription class="restore-warning">
+        {{ t('importExport.replaceWarning') }}
+      </DialogDescription>
+      <div class="mode-toggle">
+        <button
+          :class="['mode-button', { active: restoreStrategy === 'replace' }]"
+          @click="restoreStrategy = 'replace'"
+        >
+          <AppIcon icon="mdi-refresh" :size="16" />
+          <span class="mode-label">{{ t('importExport.replaceLabel') }}</span>
+        </button>
+        <button
+          :class="['mode-button', { active: restoreStrategy === 'merge' }]"
+          @click="restoreStrategy = 'merge'"
+        >
+          <AppIcon icon="mdi-merge" :size="16" />
+          <span class="mode-label">{{ t('importExport.mergeLabel') }}</span>
+        </button>
+      </div>
+      <DialogFooter>
+        <DialogClose as-child>
+          <Button variant="ghost">{{ t('common.cancel') }}</Button>
+        </DialogClose>
+        <Button @click="confirmRestore">{{ t('common.confirm') }}</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 
-  <v-dialog v-model="cacheConfirm.open" width="420">
-    <v-card>
-      <v-card-title>{{ t('settings.cacheManagement.confirm.title') }}</v-card-title>
-      <v-card-text>
-        <p class="restore-warning">{{ t(cacheConfirm.bodyKey, cacheConfirm.params) }}</p>
-      </v-card-text>
-      <v-card-actions>
-        <v-spacer />
-        <v-btn variant="text" @click="cacheConfirm.open = false">{{ t('common.cancel') }}</v-btn>
-        <v-btn variant="flat" color="primary" @click="confirmCacheAction">
+  <!-- 清理确认（歌词缓存 / 播放历史 / 封面缓存共用） -->
+  <Dialog v-model:open="cacheConfirm.open">
+    <DialogContent class="sm:max-w-[26.25rem]" :show-close-button="false">
+      <DialogHeader>
+        <DialogTitle>{{ t('settings.cacheManagement.confirm.title') }}</DialogTitle>
+      </DialogHeader>
+      <DialogDescription class="restore-warning">
+        {{ t(cacheConfirm.bodyKey, cacheConfirm.params) }}
+      </DialogDescription>
+      <DialogFooter>
+        <DialogClose as-child>
+          <Button variant="ghost">{{ t('common.cancel') }}</Button>
+        </DialogClose>
+        <Button @click="confirmCacheAction">
           {{ t('settings.cacheManagement.confirm.confirmBtn') }}
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>
 
 <style src="../../styles/settings-card.css"></style>
 <style scoped>
 .restore-warning {
   font-size: var(--text-sm);
-  color: var(--v-text-secondary);
+  color: var(--text-2);
   line-height: 1.5;
 }
 .cache-item {
@@ -371,7 +383,7 @@ async function confirmRestore() {
 }
 .cache-item-desc {
   font-size: var(--text-xs);
-  color: var(--v-text-secondary);
+  color: var(--text-2);
   line-height: 1.4;
 }
 .cache-item-actions {

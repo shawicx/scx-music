@@ -45,7 +45,7 @@
 - **框架** — Vue 3 (Composition API + `<script setup>`)
 - **语言** — TypeScript
 - **构建工具** — Vite
-- **UI 组件库** — Vuetify 4.0
+- **UI 组件库** — shadcn-vue（reka-ui + Tailwind CSS v4）
 - **状态管理** — Pinia
 - **工具库** — VueUse
 

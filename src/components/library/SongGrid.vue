@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Song } from '../../types'
 import CoverArt from '../player/CoverArt.vue'
+import AppIcon from '../common/AppIcon.vue'
 
 defineProps<{
   songs: Song[]
@@ -32,7 +33,7 @@ const emit = defineEmits<{
       <div class="gc-cover">
         <CoverArt :song-id="song.id" />
         <span class="gc-play" aria-hidden="true">
-          <v-icon :icon="song.id === currentSongId && isPlaying ? 'mdi-pause' : 'mdi-play'" size="16"></v-icon>
+          <AppIcon :icon="song.id === currentSongId && isPlaying ? 'mdi-pause' : 'mdi-play'" :size="16"></AppIcon>
         </span>
       </div>
       <div class="gc-name">{{ song.title }}</div>

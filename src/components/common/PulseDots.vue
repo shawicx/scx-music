@@ -33,7 +33,7 @@ withDefaults(defineProps<{
 }
 .pulse-dot {
   border-radius: 50%;
-  background: rgb(var(--v-theme-primary));
+  background: var(--accent);
   animation: pulse-beat 1.2s ease-in-out infinite;
 }
 @keyframes pulse-beat {

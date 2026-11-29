@@ -105,7 +105,7 @@ listen('audio:state_change', (e) => {
 
 ### 设置状态 (stores/settings.ts - useSettingsStore)
 
-**来源：** Vuetify + SQLite
+**来源：** useTheme 管理的 CSS 设计令牌（`styles/tokens.css` + `<html>` 标记类，无 UI 库主题系统）+ SQLite
 **更新方式：**
 - 启动时从数据库加载
 - 用户切换后保存到数据库

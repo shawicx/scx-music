@@ -5,6 +5,8 @@ import { usePlayerStore } from '../stores/player'
 import { usePlaybackMode } from '../composables/usePlaybackMode'
 import { useI18n } from '../composables/useI18n'
 import { useAnimation } from '../composables/useAnimation'
+import AppIcon from './common/AppIcon.vue'
+import { Sheet, SheetContent, SheetTitle } from './ui/sheet'
 
 const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
@@ -46,25 +48,27 @@ watch(queue, (newQueue, oldQueue) => {
 </script>
 
 <template>
-  <v-navigation-drawer
-    v-model="isOpen"
-    location="right"
-    width="340"
-    temporary
-    class="queue-drawer"
-  >
-    <div class="drawer-inner" :class="{ 'is-playing': isPlaying }">
-      <div class="q-head">
-        <div class="q-head-text">
-          <div class="q-title">{{ t('player.playQueue') }}</div>
-          <div class="q-count num">{{ t('player.songCount', { count: queue.length }) }}</div>
-        </div>
+  <Sheet v-model:open="isOpen">
+    <!-- 固定 340px（原 v-navigation-drawer 的宽度）。预设的宽度/上限类带 data-[side=right] 变体，
+         覆盖时必须用同样的变体，否则会被默认的 75% 宽 + max-w-sm 压掉 -->
+    <SheetContent
+      side="right"
+      class="data-[side=right]:w-[340px] data-[side=right]:sm:max-w-[340px] gap-0 p-0"
+      :show-close-button="false"
+      :aria-describedby="undefined"
+    >
+      <div class="drawer-inner" :class="{ 'is-playing': isPlaying }">
+        <div class="q-head">
+          <div class="q-head-text">
+            <SheetTitle class="q-title">{{ t('player.playQueue') }}</SheetTitle>
+            <div class="q-count num">{{ t('player.songCount', { count: queue.length }) }}</div>
+          </div>
         <div class="q-head-actions">
           <button class="q-icon-btn" :aria-label="modeLabel" :title="modeLabel" @click="cycleMode">
-            <v-icon :icon="modeIcon" size="16"></v-icon>
+            <AppIcon :icon="modeIcon" :size="16"></AppIcon>
           </button>
           <button class="q-icon-btn" :aria-label="t('player.collapse')" @click="isOpen = false">
-            <v-icon icon="mdi-close" size="16"></v-icon>
+            <AppIcon icon="mdi-close" :size="16"></AppIcon>
           </button>
         </div>
       </div>
@@ -93,13 +97,14 @@ watch(queue, (newQueue, oldQueue) => {
         </div>
       </div>
     </div>
-  </v-navigation-drawer>
+    </SheetContent>
+  </Sheet>
 </template>
 
 <style src="../styles/eq-indicator.css"></style>
 
 <style scoped>
-/* v-navigation-drawer 容器：玻璃化 */
+/* Sheet 容器内的玻璃面板（容器自身带 1px 左边框） */
 .drawer-inner {
   display: flex;
   flex-direction: column;
@@ -107,7 +112,6 @@ watch(queue, (newQueue, oldQueue) => {
   background: var(--glass-bg);
   -webkit-backdrop-filter: blur(30px) saturate(1.5);
   backdrop-filter: blur(30px) saturate(1.5);
-  border-left: var(--hairline-w) solid var(--glass-border);
 }
 :global(.scx-light) .drawer-inner {
   background: var(--surface-3);

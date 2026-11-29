@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import CoverArt from '../player/CoverArt.vue'
 import { useI18n } from '../../composables/useI18n'
+import AppIcon from '../common/AppIcon.vue'
 
 export interface CardData {
   name: string
@@ -36,7 +37,7 @@ const { t } = useI18n()
       <div class="gc-cover">
         <CoverArt :song-id="card.sampleSongId" />
         <span class="gc-play" aria-hidden="true">
-          <v-icon icon="mdi-play" size="16"></v-icon>
+          <AppIcon icon="mdi-play" :size="16"></AppIcon>
         </span>
       </div>
       <div class="gc-name">{{ card.name }}</div>

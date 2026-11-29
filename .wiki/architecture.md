@@ -4,7 +4,7 @@
 
 - **框架：** Vue 3.5 Composition API
 - **状态管理：** Pinia 3.0 (stores/player.ts, stores/library.ts, stores/settings.ts)
-- **UI 库：** Vuetify 4.0
+- **UI 库：** shadcn-vue（reka-ui 无头原语 + Tailwind CSS v4；组件源码在 `src/components/ui/`，配置 `components.json`。2026-11-29 由 Vuetify 4.0 迁移）
 - **工具库：** VueUse 14.3
 - **动画：** GSAP (with Flip, ScrollTo plugins)
 - **图表：** ECharts 6 + vue-echarts 8

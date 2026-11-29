@@ -10,6 +10,8 @@ import { useListeningReport } from '../composables/useListeningReport'
 import { useSettingsStore } from '../stores/settings'
 import { useI18n } from '../composables/useI18n'
 import SegControl from './common/SegControl.vue'
+import AppIcon from './common/AppIcon.vue'
+import { Spinner } from './ui/spinner'
 
 use([BarChart, GridComponent, TooltipComponent, CanvasRenderer])
 
@@ -118,20 +120,20 @@ const hasData = computed(
       />
       <div class="period-nav">
         <button class="nav-btn" :disabled="!canGoForward" :aria-label="t('common.back')" @click="shiftPeriod(1)">
-          <v-icon icon="mdi-chevron-left" size="20"></v-icon>
+          <AppIcon icon="mdi-chevron-left" :size="20"></AppIcon>
         </button>
         <div class="period-label num">
           {{ periodLabel }}
           <span v-if="isInProgress" class="in-progress-tag">{{ t('report.inProgress') }}</span>
         </div>
         <button class="nav-btn" :disabled="periodState.offset >= 0" :aria-label="t('common.next')" @click="shiftPeriod(-1)">
-          <v-icon icon="mdi-chevron-right" size="20"></v-icon>
+          <AppIcon icon="mdi-chevron-right" :size="20"></AppIcon>
         </button>
       </div>
     </div>
 
     <div v-if="loading" class="loading-state">
-      <v-progress-circular indeterminate color="primary" size="32" />
+      <Spinner class="size-8 text-primary" />
     </div>
 
     <template v-else-if="hasData">
@@ -171,7 +173,7 @@ const hasData = computed(
     </template>
 
     <div v-else class="empty-state">
-      <v-icon icon="mdi-chart-line-variant" size="40" class="empty-icon" />
+      <AppIcon icon="mdi-chart-line-variant" :size="40" class="empty-icon" />
       <p>{{ t('report.emptyState') }}</p>
     </div>
   </div>

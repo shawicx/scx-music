@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '../common/AppIcon.vue'
 defineProps<{ locked: boolean; isDark?: boolean }>()
 const emit = defineEmits<{ toggle: [] }>()
 
@@ -21,7 +22,7 @@ function onMousedown(e: MouseEvent) {
     @click="onClick"
     @mousedown="onMousedown"
   >
-    <v-icon :icon="locked ? 'mdi-lock' : 'mdi-lock-open'" size="18" />
+    <AppIcon :icon="locked ? 'mdi-lock' : 'mdi-lock-open'" :size="18" />
   </button>
 </template>
 

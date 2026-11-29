@@ -2,15 +2,18 @@
 import { ref, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useSettingsStore } from '../../stores/settings'
-import { themeMeta } from '../../plugins/vuetify'
+import { themeMeta, type ThemeColor } from '../../constants/theme'
 import { useI18n, type LocaleSetting } from '../../composables/useI18n'
+import AppIcon from '../common/AppIcon.vue'
+import { Card } from '../ui/card'
+import { Switch } from '../ui/switch'
 
 const { t, setLocale, getLocaleSetting } = useI18n()
 const settingsStore = useSettingsStore()
 const { colorName, mode, dynamicColor } = storeToRefs(settingsStore)
 const { setColorTheme, setMode, setDynamicColor } = settingsStore
 
-const themes = Object.entries(themeMeta) as Array<[string, { label: string; color: string }]>
+const themes = Object.entries(themeMeta) as Array<[ThemeColor, { label: string; color: string }]>
 
 const themeModes = [
   { value: 'light' as const, labelKey: 'settings.light', icon: 'mdi-white-balance-sunny' },
@@ -37,9 +40,9 @@ async function handleSetLocale(value: LocaleSetting) {
 </script>
 
 <template>
-  <v-card class="settings-card" variant="flat">
+  <Card class="settings-card gap-0">
     <div class="card-header">
-      <v-icon icon="mdi-translate" size="16" class="card-icon" />
+      <AppIcon icon="mdi-translate" :size="16" class="card-icon" />
       <span class="card-title">{{ t('settings.language') }}</span>
     </div>
     <div class="mode-toggle">
@@ -52,11 +55,11 @@ async function handleSetLocale(value: LocaleSetting) {
         <span class="mode-label">{{ t(lang.labelKey) }}</span>
       </button>
     </div>
-  </v-card>
+  </Card>
 
-  <v-card class="settings-card" variant="flat">
+  <Card class="settings-card gap-0">
     <div class="card-header">
-      <v-icon icon="mdi-theme-light-dark" size="16" class="card-icon" />
+      <AppIcon icon="mdi-theme-light-dark" :size="16" class="card-icon" />
       <span class="card-title">{{ t('settings.themeMode') }}</span>
     </div>
 
@@ -67,15 +70,15 @@ async function handleSetLocale(value: LocaleSetting) {
         :class="['mode-button', { active: mode === modeOption.value }]"
         @click="setMode(modeOption.value)"
       >
-        <v-icon :icon="modeOption.icon" size="14" />
+        <AppIcon :icon="modeOption.icon" :size="14" />
         <span class="mode-label">{{ t(modeOption.labelKey) }}</span>
       </button>
     </div>
-  </v-card>
+  </Card>
 
-  <v-card class="settings-card" variant="flat">
+  <Card class="settings-card gap-0">
     <div class="card-header">
-      <v-icon icon="mdi-palette" size="16" class="card-icon" />
+      <AppIcon icon="mdi-palette" :size="16" class="card-icon" />
       <span class="card-title">{{ t('settings.themeColor') }}</span>
     </div>
 
@@ -84,7 +87,7 @@ async function handleSetLocale(value: LocaleSetting) {
         v-for="[key, meta] in themes"
         :key="key"
         :class="['theme-option', { active: colorName === key }]"
-        @click="setColorTheme(key as any)"
+        @click="setColorTheme(key)"
       >
         <span class="theme-swatch" :style="{ background: meta.color }" />
         <span class="theme-label">{{ t(`settings.${key}`) }}</span>
@@ -96,16 +99,13 @@ async function handleSetLocale(value: LocaleSetting) {
         <div class="switch-label">{{ t('settings.dynamicColor') }}</div>
         <div class="switch-desc">{{ t('settings.dynamicColorDesc') }}</div>
       </div>
-      <v-switch
+      <Switch
         :model-value="dynamicColor"
-        color="primary"
-        hide-details
-        density="compact"
         :aria-label="t('settings.dynamicColor')"
-        @update:model-value="(v: boolean | null) => v !== null && setDynamicColor(v)"
+        @update:model-value="setDynamicColor"
       />
     </div>
-  </v-card>
+  </Card>
 </template>
 
 <style src="../../styles/settings-card.css"></style>

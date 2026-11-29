@@ -22,7 +22,7 @@ export interface Playlist {
 export type PlaybackMode = 'sequential' | 'repeat_all' | 'repeat_one' | 'shuffle'
 export type PlaybackState = 'playing' | 'paused' | 'stopped'
 
-// 主题相关类型 — ThemeColor 和 ThemeMode 统一从 plugins/vuetify.ts 导出
+// 主题相关类型 — ThemeColor 和 ThemeMode 统一从 constants/theme.ts 导出
 
 // 视图相关类型
 export type ViewMode = 'list' | 'grid'

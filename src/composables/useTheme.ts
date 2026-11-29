@@ -1,10 +1,9 @@
 import { ref, watch, computed, toRef } from 'vue'
-import { useTheme as useVuetifyTheme } from 'vuetify'
 import { invoke } from '@tauri-apps/api/core'
 import { emit } from '@tauri-apps/api/event'
 import { usePreferredDark } from '@vueuse/core'
-import type { ThemeColor, ThemeMode } from '../plugins/vuetify'
-import { themeMeta } from '../plugins/vuetify'
+import type { ThemeColor, ThemeMode } from '../constants/theme'
+import { themeMeta } from '../constants/theme'
 
 /** Rust get_cover_accent 返回的封面主色（HSL）。 */
 export interface AccentHsl {
@@ -94,7 +93,7 @@ export function useColorTheme() {
   function setColorTheme(name: ThemeColor) {
     colorName.value = name
     invoke('set_setting', { key: 'theme_color', value: name }).catch(console.error)
-    // 广播给独立 webview（桌面歌词/迷你播放器），它们有独立 Vuetify 实例需手动同步
+    // 广播给独立 webview（桌面歌词/迷你播放器），它们不共享本窗口的主题状态，需手动同步
     void emit('app:theme-changed', { color: name })
   }
 
@@ -127,7 +126,7 @@ export function useThemeMode() {
   function setMode(newMode: ThemeMode) {
     mode.value = newMode
     invoke('set_setting', { key: 'theme_mode', value: newMode }).catch(console.error)
-    // 广播给独立 webview（桌面歌词/迷你播放器），它们有独立 Vuetify 实例需手动同步
+    // 广播给独立 webview（桌面歌词/迷你播放器），它们不共享本窗口的主题状态，需手动同步
     void emit('app:theme-changed', { mode: newMode })
   }
 
@@ -161,7 +160,7 @@ export interface AccentBroadcast {
 }
 let lastBroadcast: AccentBroadcast | null = null
 
-/** 在独立 webview 中应用广播负载（写 CSS 变量，不依赖本窗口 Vuetify）。 */
+/** 在独立 webview 中应用广播负载（直接写 CSS 变量）。 */
 export function applyAccentBroadcast(p: AccentBroadcast) {
   const root = document.documentElement.style
   root.setProperty('--accent', p.hex)
@@ -172,8 +171,8 @@ export function applyAccentBroadcast(p: AccentBroadcast) {
   root.setProperty('--amb-2', p.amb2)
 }
 
-/** 应用强调色：按明暗钳制后写 CSS 变量并同步 Vuetify primary。 */
-function applyAccent(hsl: AccentHsl | null, dark: boolean, fallbackHex: string, vuetifyTheme: ReturnType<typeof useVuetifyTheme>) {
+/** 应用强调色：按明暗钳制后写 CSS 变量。shadcn-vue 组件的 primary / ring 令牌引用 --accent，随之生效。 */
+function applyAccent(hsl: AccentHsl | null, dark: boolean, fallbackHex: string) {
   let rgb: [number, number, number]
   let hue: number
   let sat: number
@@ -204,21 +203,17 @@ function applyAccent(hsl: AccentHsl | null, dark: boolean, fallbackHex: string, 
   root.setProperty('--amb-1', amb1)
   root.setProperty('--amb-2', amb2)
 
-  // 同步 Vuetify 主题 primary，让 v-switch / v-slider / v-selection-control 自动跟随
-  const current = vuetifyTheme.current.value
-  if (current) {
-    // Vuetify 的 colors/variables 类型标为只读，此处为运行时主题热更新入口
-    ;(current.colors as Record<string, string>).primary = hex
-    // accent-bg（选中态着色 tint）
-    ;(current.variables as Record<string, string>)['accent-bg'] = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.14)`
-  }
-
   lastBroadcast = { hex, rgb, onAccent, npAccent, amb1, amb2, dark }
 }
 
-/** 按明暗在 <html> 上维护 scx-dark/scx-light 标记类（tokens.css 令牌的挂载点）。 */
+/**
+ * 按明暗在 <html> 上维护主题标记类：
+ * - scx-dark / scx-light：项目设计令牌的挂载点（tokens.css）
+ * - dark：shadcn-vue 组件 dark: 变体的开关（styles/tailwind.css）
+ */
 function setHtmlThemeClass(dark: boolean) {
   const el = document.documentElement
+  el.classList.toggle('dark', dark)
   el.classList.toggle('scx-dark', dark)
   el.classList.toggle('scx-light', !dark)
 }
@@ -231,19 +226,15 @@ function broadcastAccent() {
 
 // Main theme orchestration
 export function useTheme() {
-  const vuetifyTheme = useVuetifyTheme()
   const { colorName, setColorTheme, loadColorFromDb } = useColorTheme()
   const { mode, setMode, loadModeFromDb, isDark } = useThemeMode()
 
-  // Watch for changes and update Vuetify theme
+  // 明暗或回退色变化：切换令牌标记类，并按新明暗重新钳制强调色
+  // （封面来源需按明暗重新钳制；回退来源则换色）
   watch([colorName, isDark], ([color, dark]) => {
-    const themeName = `${color}-${dark ? 'dark' : 'light'}`
-    vuetifyTheme.global.name.value = themeName
-    // 主题令牌标记类（Vuetify 类名是 v-theme--teal-light 之类，不能用于令牌选择器）
     setHtmlThemeClass(dark)
-    // 主题/明暗变化后重新应用强调色（封面来源需按明暗重新钳制；回退来源换色）
     const source = dynamicColor.value ? coverAccent.value : null
-    applyAccent(source, dark, themeMeta[color].color, vuetifyTheme)
+    applyAccent(source, dark, themeMeta[color].color)
     broadcastAccent()
   }, { immediate: true })
 
@@ -271,7 +262,7 @@ export function useTheme() {
 
   function refreshAccent() {
     const source = dynamicColor.value ? coverAccent.value : null
-    applyAccent(source, isDark.value, themeMeta[colorName.value].color, vuetifyTheme)
+    applyAccent(source, isDark.value, themeMeta[colorName.value].color)
     broadcastAccent()
   }
 

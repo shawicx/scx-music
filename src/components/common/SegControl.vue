@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from './AppIcon.vue'
 /**
  * 分段控件（曲库浏览方式 / 显示方式 / 时间范围等）。
  * 原型 .seg：surface-2 底 + 选中项 surface-3 浮起。
@@ -32,7 +33,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
       :aria-pressed="modelValue === opt.value"
       @click="emit('update:modelValue', opt.value)"
     >
-      <v-icon v-if="opt.icon" :icon="opt.icon" :size="opt.iconSize ?? 14"></v-icon>
+      <AppIcon v-if="opt.icon" :icon="opt.icon" :size="opt.iconSize ?? 14"></AppIcon>
       <span v-if="opt.label">{{ opt.label }}</span>
     </button>
   </div>

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { DisplayMode, SortBy, SortOrder } from '../../types'
 import SegControl from '../common/SegControl.vue'
+import SortMenu from './SortMenu.vue'
 import { useI18n } from '../../composables/useI18n'
+import AppIcon from '../common/AppIcon.vue'
 
 const props = defineProps<{
   pageTitle: string
@@ -21,11 +23,13 @@ const emit = defineEmits<{
   'update:searchQuery': [value: string]
   'update:displayMode': [mode: DisplayMode]
   'update:viewMode': [mode: 'list' | 'grid']
-  'openSortMenu': [event: MouseEvent]
+  sort: [value: SortBy]
   'back': []
 }>()
 
 const { t } = useI18n()
+
+const sortMenuOpen = ref(false)
 
 const metaText = computed(() => {
   const count = t('common.songs', { count: props.songCount })
@@ -46,7 +50,7 @@ const displayOptions = [
   <header class="lib-head">
     <div class="lh-row">
       <button v-if="pageSubtitle" class="lh-back" :aria-label="t('common.back')" @click="emit('back')">
-        <v-icon icon="mdi-chevron-left" size="18"></v-icon>
+        <AppIcon icon="mdi-chevron-left" :size="18"></AppIcon>
       </button>
       <div class="lh-heading">
         <h1 class="lh-title">{{ pageTitle }}</h1>
@@ -54,7 +58,7 @@ const displayOptions = [
       </div>
       <div class="lh-tools">
         <div class="search">
-          <v-icon icon="mdi-magnify" size="14"></v-icon>
+          <AppIcon icon="mdi-magnify" :size="14"></AppIcon>
           <input
             type="search"
             :value="searchQuery"
@@ -79,13 +83,17 @@ const displayOptions = [
           :aria-label="t('library.viewMode')"
           @update:model-value="emit('update:viewMode', $event as 'list' | 'grid')"
         />
-        <button
-          class="lh-sort icon-btn"
-          :aria-label="t('library.sort')"
-          @click="emit('openSortMenu', $event)"
+        <SortMenu
+          v-if="showSortOption"
+          v-model:open="sortMenuOpen"
+          :sort-by="sortBy"
+          :sort-order="sortOrder"
+          @sort="emit('sort', $event)"
         >
-          <v-icon icon="mdi-sort-variant" size="16"></v-icon>
-        </button>
+          <button class="lh-sort icon-btn" :aria-label="t('library.sort')">
+            <AppIcon icon="mdi-sort-variant" :size="16"></AppIcon>
+          </button>
+        </SortMenu>
       </div>
     </div>
     <div class="lh-rule"></div>
@@ -201,6 +209,11 @@ const displayOptions = [
 }
 .icon-btn:active {
   transform: scale(0.94);
+}
+/* 排序菜单展开时保持高亮 */
+.lh-sort[aria-expanded='true'] {
+  background: var(--surface-2);
+  color: var(--text-1);
 }
 
 .lh-rule {

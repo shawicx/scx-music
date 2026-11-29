@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { useDesktopLyrics, type GlowStrength } from '../../composables/useDesktopLyrics'
 import { useI18n } from '../../composables/useI18n'
+import AppIcon from '../common/AppIcon.vue'
+import { Button } from '../ui/button'
+import { Card } from '../ui/card'
+import { Checkbox } from '../ui/checkbox'
+import { Label } from '../ui/label'
+import { Slider } from '../ui/slider'
 
 const { t } = useI18n()
 const {
@@ -21,46 +27,54 @@ const glowOptions: { value: GlowStrength; labelKey: string }[] = [
 async function onDesktopLyricsConfigChange(key: keyof typeof desktopLyricsConfig, value: any) {
   await updateDesktopLyricsConfig(key, value)
 }
+
+/** Slider 的值以数组形式收发（单滑块即一个元素） */
+function onFontSizeChange(value: number[] | undefined) {
+  const fontSize = value?.[0]
+  if (fontSize !== undefined) {
+    onDesktopLyricsConfigChange('fontSize', fontSize)
+  }
+}
 </script>
 
 <template>
-  <v-card class="settings-card" variant="flat" color="surface">
+  <Card class="settings-card gap-0">
     <div class="card-header">
-      <v-icon icon="mdi-monitor-eye" size="18" class="card-icon" />
+      <AppIcon icon="mdi-monitor-eye" :size="18" class="card-icon" />
       <span class="card-title">{{ t('lyrics.desktopLyrics.title') }}</span>
     </div>
 
     <div class="action-row">
-      <v-btn
-        color="primary"
-        variant="tonal"
-        prepend-icon="mdi-monitor-eye"
+      <Button
+        variant="secondary"
+        class="bg-primary/12 text-primary hover:bg-primary/20 hover:text-primary"
         @click="toggleDesktopLyrics"
       >
+        <AppIcon icon="mdi-monitor-eye" :size="16" />
         {{ t('lyrics.desktopLyrics.toggle') }}
-      </v-btn>
-      <v-checkbox
-        :model-value="desktopLyricsLocked"
-        :label="t('lyrics.desktopLyrics.locked')"
-        hide-details
-        density="compact"
-        @update:model-value="(v) => toggleDesktopLyricsLock(v ?? false)"
-      />
+      </Button>
+      <div class="lock-option">
+        <Checkbox
+          id="desktop-lyrics-locked"
+          :model-value="desktopLyricsLocked"
+          @update:model-value="(v) => toggleDesktopLyricsLock(v === true)"
+        />
+        <Label for="desktop-lyrics-locked">{{ t('lyrics.desktopLyrics.locked') }}</Label>
+      </div>
     </div>
 
     <div class="desktop-lyrics-row">
       <div class="desktop-lyrics-label">{{ t('lyrics.desktopLyrics.fontSize') }}</div>
-      <div class="desktop-lyrics-control">
-        <v-slider
-          :model-value="desktopLyricsConfig.fontSize"
+      <div class="desktop-lyrics-control slider-row">
+        <Slider
+          :model-value="[desktopLyricsConfig.fontSize]"
           :min="16"
           :max="64"
           :step="1"
-          thumb-label
-          hide-details
-          color="primary"
-          @update:model-value="(v) => onDesktopLyricsConfigChange('fontSize', v)"
+          :aria-label="t('lyrics.desktopLyrics.fontSize')"
+          @update:model-value="onFontSizeChange"
         />
+        <span class="slider-value num">{{ desktopLyricsConfig.fontSize }}</span>
       </div>
     </div>
 
@@ -103,11 +117,17 @@ async function onDesktopLyricsConfigChange(key: keyof typeof desktopLyricsConfig
     </div>
 
     <div class="desktop-lyrics-hint">{{ t('lyrics.desktopLyrics.lockHint') }}</div>
-  </v-card>
+  </Card>
 </template>
 
 <style src="../../styles/settings-card.css"></style>
 <style scoped>
+.lock-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .desktop-lyrics-row {
   display: flex;
   align-items: center;
@@ -118,12 +138,26 @@ async function onDesktopLyricsConfigChange(key: keyof typeof desktopLyricsConfig
 .desktop-lyrics-label {
   flex: 0 0 120px;
   font-size: var(--text-sm);
-  color: var(--v-text-secondary);
+  color: var(--text-2);
 }
 
 .desktop-lyrics-control {
   flex: 1;
   min-width: 0;
+}
+
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* 取值显示：替代原滑杆拖动时才出现的数值气泡 */
+.slider-value {
+  flex: 0 0 2em;
+  text-align: right;
+  font-size: var(--text-sm);
+  color: var(--text-2);
 }
 
 /* 发光强度分段控件不随 .desktop-lyrics-control 的 flex:1 拉伸整行 */
@@ -135,7 +169,7 @@ async function onDesktopLyricsConfigChange(key: keyof typeof desktopLyricsConfig
   width: 48px;
   height: 32px;
   padding: 0;
-  border: 1px solid rgb(var(--v-theme-border));
+  border: 1px solid var(--hairline);
   border-radius: 8px;
   background: transparent;
   cursor: pointer;
@@ -153,7 +187,7 @@ async function onDesktopLyricsConfigChange(key: keyof typeof desktopLyricsConfig
 .desktop-lyrics-hint {
   margin-top: 16px;
   font-size: var(--text-sm);
-  color: var(--v-text-secondary);
+  color: var(--text-2);
   line-height: 1.5;
 }
 </style>

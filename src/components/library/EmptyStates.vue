@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from '../../composables/useI18n'
+import AppIcon from '../common/AppIcon.vue'
 
 defineProps<{
   type: 'noPlaylist' | 'emptyPlaylist' | 'noResults'
@@ -28,7 +29,7 @@ const stateConfig: Record<string, { icon: string; titleKey: string; hintKey: str
 
 <template>
   <div class="empty">
-    <v-icon :icon="stateConfig[type].icon" size="40" class="e-icon"></v-icon>
+    <AppIcon :icon="stateConfig[type].icon" :size="40" class="e-icon"></AppIcon>
     <div class="e-title">{{ t(stateConfig[type].titleKey) }}</div>
     <p>{{ t(stateConfig[type].hintKey) }}</p>
   </div>

@@ -2,31 +2,26 @@
 import { storeToRefs } from 'pinia'
 import { useAudioEffectsStore } from '../../stores/audioEffects'
 import { useI18n } from '../../composables/useI18n'
+import AppIcon from '../common/AppIcon.vue'
+import { Card } from '../ui/card'
+import { Switch } from '../ui/switch'
 
 const { t } = useI18n()
 const store = useAudioEffectsStore()
 const { presets, currentPresetId, enabled } = storeToRefs(store)
 const { switchPreset, setEnabled } = store
-
-// v-switch 的 update:model-value 类型为 boolean | null（indeterminate 态），null 时忽略
-function onToggle(v: boolean | null) {
-  if (v !== null) setEnabled(v)
-}
 </script>
 
 <template>
-  <v-card class="settings-card" variant="flat" color="surface">
+  <Card class="settings-card gap-0">
     <div class="card-header">
-      <v-icon icon="mdi-tune-variant" size="18" class="card-icon" />
+      <AppIcon icon="mdi-tune-variant" :size="18" class="card-icon" />
       <span class="card-title">{{ t('settings.eq.title') }}</span>
-      <v-switch
+      <Switch
         :model-value="enabled"
-        density="compact"
-        color="primary"
-        hide-details
         class="eq-switch"
         :aria-label="t('settings.eq.enabled')"
-        @update:model-value="onToggle"
+        @update:model-value="setEnabled"
       />
     </div>
 
@@ -47,7 +42,7 @@ function onToggle(v: boolean | null) {
         </span>
       </button>
     </div>
-  </v-card>
+  </Card>
 </template>
 
 <style src="../../styles/settings-card.css"></style>

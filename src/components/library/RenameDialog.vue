@@ -3,6 +3,11 @@ import { ref, watch } from 'vue'
 import type { Song } from '../../types'
 import { useLibraryStore } from '../../stores/library'
 import { useI18n } from '../../composables/useI18n'
+import { Button } from '../ui/button'
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog'
+import { Input } from '../ui/input'
+import { Label } from '../ui/label'
+import { Spinner } from '../ui/spinner'
 
 const props = defineProps<{
   modelValue: boolean
@@ -59,52 +64,35 @@ async function handleRename() {
 </script>
 
 <template>
-  <v-dialog :model-value="modelValue" max-width="400" @update:model-value="emit('update:modelValue', $event)">
-    <v-card>
-      <v-card-title>{{ t('library.rename') }}</v-card-title>
-      <v-card-text>
-        <v-text-field
-          v-model="title"
-          :label="t('library.title')"
-          density="compact"
-          variant="outlined"
-          autofocus
-          :disabled="loading"
-          @keyup.enter="handleRename"
-        />
-        <v-text-field
-          v-model="artist"
-          :label="t('library.artist')"
-          density="compact"
-          variant="outlined"
-          :disabled="loading"
-          class="mt-2"
-        />
-        <v-text-field
-          v-model="album"
-          :label="t('library.album')"
-          density="compact"
-          variant="outlined"
-          :disabled="loading"
-          class="mt-2"
-        />
-        <div v-if="error" class="text-error text-body-2 mt-2">{{ error }}</div>
-      </v-card-text>
-      <v-card-actions>
-        <v-spacer />
-        <v-btn variant="text" :disabled="loading" @click="emit('update:modelValue', false)">
-          {{ t('common.cancel') }}
-        </v-btn>
-        <v-btn
-          variant="flat"
-          color="primary"
-          :loading="loading"
-          :disabled="!title.trim()"
-          @click="handleRename"
-        >
+  <Dialog :open="modelValue" @update:open="emit('update:modelValue', $event)">
+    <DialogContent class="sm:max-w-[25rem]" :show-close-button="false" :aria-describedby="undefined">
+      <DialogHeader>
+        <DialogTitle>{{ t('library.rename') }}</DialogTitle>
+      </DialogHeader>
+      <div class="grid gap-4">
+        <div class="grid gap-2">
+          <Label for="rename-title">{{ t('library.title') }}</Label>
+          <Input id="rename-title" v-model="title" :disabled="loading" @keyup.enter="handleRename" />
+        </div>
+        <div class="grid gap-2">
+          <Label for="rename-artist">{{ t('library.artist') }}</Label>
+          <Input id="rename-artist" v-model="artist" :disabled="loading" />
+        </div>
+        <div class="grid gap-2">
+          <Label for="rename-album">{{ t('library.album') }}</Label>
+          <Input id="rename-album" v-model="album" :disabled="loading" />
+        </div>
+        <p v-if="error" class="text-destructive">{{ error }}</p>
+      </div>
+      <DialogFooter>
+        <DialogClose as-child>
+          <Button variant="ghost" :disabled="loading">{{ t('common.cancel') }}</Button>
+        </DialogClose>
+        <Button :disabled="loading || !title.trim()" @click="handleRename">
+          <Spinner v-if="loading" />
           {{ t('common.confirm') }}
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>

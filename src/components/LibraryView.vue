@@ -9,8 +9,8 @@ import SongTable from './library/SongTable.vue'
 import SongGrid from './library/SongGrid.vue'
 import BrowseCards from './library/BrowseCards.vue'
 import EmptyStates from './library/EmptyStates.vue'
-import SortMenu from './library/SortMenu.vue'
 import RenameDialog from './library/RenameDialog.vue'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuLabel, ContextMenuSeparator, ContextMenuTrigger } from './ui/context-menu'
 import { useI18n } from '../composables/useI18n'
 import { usePlaylistTransition } from '../composables/usePlaylistTransition'
 import { useViewModeFlip } from '../composables/useViewModeFlip'
@@ -127,49 +127,41 @@ function onCardClick(name: string) {
   }
 }
 
-// Add to playlist menu
-const songMenu = ref<{ show: boolean; x: number; y: number; songId: string }>({
-  show: false, x: 0, y: 0, songId: '',
-})
+// 歌曲右键菜单。菜单由 ContextMenuTrigger 包住整个歌曲列表来承载（在指针位置弹出），
+// 右键的是哪首歌由 SongTable / SongGrid 的 songMenu 事件回填
+const menuSongId = ref('')
 
 const showRenameDialog = ref(false)
 const renameSongData = ref<Song | null>(null)
 
-function openSongMenu(e: MouseEvent, songId: string) {
-  e.preventDefault()
-  songMenu.value = { show: true, x: e.clientX, y: e.clientY, songId }
+function onSongMenu(_e: MouseEvent, songId: string) {
+  menuSongId.value = songId
+}
+
+/** 右键落在歌曲行之外时不弹菜单：reka-ui 在事件已被 preventDefault 时会跳过自己的打开逻辑 */
+function guardListContextMenu(e: MouseEvent) {
+  if (!(e.target as HTMLElement).closest('[data-song-id]')) {
+    e.preventDefault()
+  }
 }
 
 function handleAddToPlaylist(playlistId: string) {
-  addSongToPlaylist(playlistId, songMenu.value.songId)
-  songMenu.value.show = false
+  addSongToPlaylist(playlistId, menuSongId.value)
 }
 
 function handleRemoveFromPlaylist() {
   const pid = activePlaylistId.value
   if (pid) {
-    removeSongFromPlaylist(pid, songMenu.value.songId)
+    removeSongFromPlaylist(pid, menuSongId.value)
   }
-  songMenu.value.show = false
 }
 
 function handleRenameSong() {
-  const song = displayedSongs.value.find((s) => s.id === songMenu.value.songId)
+  const song = displayedSongs.value.find((s) => s.id === menuSongId.value)
   if (song) {
     renameSongData.value = song
     showRenameDialog.value = true
   }
-  songMenu.value.show = false
-}
-
-// Sort menu
-const sortMenu = ref<{ show: boolean; x: number; y: number }>({
-  show: false, x: 0, y: 0,
-})
-
-function openSortMenu(e: MouseEvent) {
-  e.preventDefault()
-  sortMenu.value = { show: true, x: e.clientX, y: e.clientY }
 }
 
 function handleSortBy(value: 'title' | 'artist' | 'album' | 'duration' | 'default') {
@@ -181,7 +173,6 @@ function handleSortBy(value: 'title' | 'artist' | 'album' | 'duration' | 'defaul
       setSortOrder('asc')
     }
   }
-  sortMenu.value.show = false
 }
 
 // Empty state type
@@ -210,7 +201,7 @@ const emptyStateType = computed(() => {
       @update:search-query="searchQuery = $event"
       @update:display-mode="displayMode = $event"
       @update:view-mode="handleViewModeChange"
-      @open-sort-menu="openSortMenu"
+      @sort="handleSortBy"
       @back="clearDrilldown"
     />
 
@@ -227,66 +218,54 @@ const emptyStateType = computed(() => {
           @card-click="onCardClick"
         />
 
-        <!-- List view (SongTable 内部按 songs.length > 100 自动切换虚拟滚动) -->
-        <SongTable
-          v-if="viewMode === 'list'"
-          :songs="displayedSongs"
-          :current-song-id="currentSong?.id"
-          :is-playing="isPlaying"
-          :liked-ids="likedIds"
-          @song-click="onSongClick"
-          @song-menu="openSongMenu"
-          @toggle-like="handleToggleLike"
-        />
+        <!-- 歌曲列表 / 网格（右键菜单的触发区） -->
+        <ContextMenu>
+          <ContextMenuTrigger as-child class="select-text" @contextmenu="guardListContextMenu">
+            <!-- List view (SongTable 内部按 songs.length > 100 自动切换虚拟滚动) -->
+            <SongTable
+              v-if="viewMode === 'list'"
+              :songs="displayedSongs"
+              :current-song-id="currentSong?.id"
+              :is-playing="isPlaying"
+              :liked-ids="likedIds"
+              @song-click="onSongClick"
+              @song-menu="onSongMenu"
+              @toggle-like="handleToggleLike"
+            />
 
-        <!-- Grid view -->
-        <SongGrid
-          v-else
-          :songs="displayedSongs"
-          :current-song-id="currentSong?.id"
-          :is-playing="isPlaying"
-          @song-click="onSongClick"
-          @song-menu="openSongMenu"
-        />
+            <!-- Grid view -->
+            <SongGrid
+              v-else
+              :songs="displayedSongs"
+              :current-song-id="currentSong?.id"
+              :is-playing="isPlaying"
+              @song-click="onSongClick"
+              @song-menu="onSongMenu"
+            />
+          </ContextMenuTrigger>
 
-        <!-- Song context menu (add to playlist / remove) -->
-        <v-menu
-          v-model="songMenu.show"
-          :target="[songMenu.x, songMenu.y]"
-          :close-on-content-click="true"
-        >
-          <v-list density="compact" min-width="160">
-            <v-list-subheader>{{ t('library.addToPlaylist') }}</v-list-subheader>
-            <v-list-item
+          <!-- Song context menu (add to playlist / remove) -->
+          <ContextMenuContent>
+            <ContextMenuLabel>{{ t('library.addToPlaylist') }}</ContextMenuLabel>
+            <ContextMenuItem
               v-for="pl in playlists"
               :key="pl.id"
-              :title="pl.name"
-              @click="handleAddToPlaylist(pl.id)"
-            />
-            <v-divider v-if="activePlaylistId" />
-            <v-list-item
-              v-if="activePlaylistId"
-              :title="t('library.removeFromPlaylist')"
-              @click="handleRemoveFromPlaylist"
-            />
-            <v-divider />
-            <v-list-item
-              :title="t('library.rename')"
-              @click="handleRenameSong"
-            />
-          </v-list>
-        </v-menu>
-
-        <!-- Sort menu -->
-        <SortMenu
-          :show="sortMenu.show"
-          :x="sortMenu.x"
-          :y="sortMenu.y"
-          :sort-by="sortBy"
-          :sort-order="sortOrder"
-          @update:show="sortMenu.show = $event"
-          @sort="handleSortBy"
-        />
+              @select="handleAddToPlaylist(pl.id)"
+            >
+              {{ pl.name }}
+            </ContextMenuItem>
+            <template v-if="activePlaylistId">
+              <ContextMenuSeparator />
+              <ContextMenuItem @select="handleRemoveFromPlaylist">
+                {{ t('library.removeFromPlaylist') }}
+              </ContextMenuItem>
+            </template>
+            <ContextMenuSeparator />
+            <ContextMenuItem @select="handleRenameSong">
+              {{ t('library.rename') }}
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
 
         <RenameDialog
           v-model="showRenameDialog"

@@ -112,7 +112,7 @@ export function useDesktopLyrics() {
     })
     unlistens.push(un)
 
-    // 监听主窗口主题切换,实时同步 isDark + themeColor(独立 Vuetify 实例不会自动跟随)
+    // 监听主窗口主题切换,实时同步 isDark + themeColor(独立 webview,不会自动跟随主窗口)
     const unTheme = await listen<{ mode?: 'light' | 'dark' | 'system'; color?: string }>(
       'app:theme-changed',
       (e) => {

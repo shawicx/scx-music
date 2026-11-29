@@ -8,7 +8,7 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 
 **技术栈：**
 - 前端：Vue 3 (Composition API) + TypeScript + Vite 6
-- UI：Vuetify 4.0 + GSAP 动画
+- UI：shadcn-vue（reka-ui 无头原语 + Tailwind CSS v4）+ GSAP 动画
 - 状态管理：Pinia 3.0（stores → composables 分层）
 - 国际化：vue-i18n v11（中文/英文）
 - 桌面框架：Tauri v2（Rust 后端）
@@ -53,6 +53,7 @@ Rust 命令 → IPC emit → Pinia Store → UI 更新
 - 可视化：`src/visualization/` — 4 种 Canvas 渲染器 + `useAudioAnalyzer` composable
 - 国际化：`src/locales/zh-CN.ts`、`src/locales/en.ts`，命名空间：common/sidebar/library/player/settings/playbackMode/toast/empty/importExport/update
 - 动画：GSAP + Flip 插件，composables 在 `src/composables/useAnimation*.ts`
+- UI 组件：`src/components/ui/` — shadcn-vue 组件源码（官方 CLI 生成、归项目所有；配置在根目录 `components.json`，新增组件用 `pnpm dlx shadcn-vue@latest add <name>`）。shadcn 语义变量在 `src/styles/tailwind.css` 映射到项目设计令牌（`styles/tokens.css`），主题/明暗逻辑见 `composables/useTheme.ts`
 
 ### 后端
 

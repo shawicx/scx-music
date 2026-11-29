@@ -1,9 +1,9 @@
 /* 设置分组卡片共享样式（外观/音频/桌面歌词/快捷键/数据管理/启动 共用）。
  * 各子组件用 <style src="../../styles/settings-card.css"></style> 引入，再各自加 scoped 业务样式。
  * 视觉：发丝线分组框 + 分组标题（accent 图标）+ 分段控件（seg）。
+ * 卡片本身用 shadcn-vue 的 Card；下面的规则写在层外，覆盖它默认的内边距、描边、底色与阴影。
  */
 
-.v-card.settings-card,
 .settings-card {
   padding: 2px 18px 10px;
   margin-bottom: 14px;
@@ -11,6 +11,10 @@
   border: var(--hairline-w, 1px) solid var(--hairline, rgba(255, 255, 255, 0.085));
   background: transparent;
   box-shadow: none !important;
+}
+/* Card 是纵向 flex 容器：按内容宽度排版的分段控件作为直接子元素时不应被拉伸 */
+.settings-card > .mode-toggle {
+  align-self: flex-start;
 }
 
 .card-header {

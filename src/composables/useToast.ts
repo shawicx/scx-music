@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { toast } from 'vue-sonner'
 
 export interface ToastOptions {
   message: string
@@ -6,25 +6,31 @@ export interface ToastOptions {
   duration?: number
 }
 
-const toastMessage = ref('')
-const toastVisible = ref(false)
-const toastColor = ref<'success' | 'error' | 'warning' | 'info'>('info')
-let toastTimer: ReturnType<typeof setTimeout> | null = null
+/** 默认展示时长（毫秒） */
+const DEFAULT_DURATION = 3000
 
+/**
+ * Toast 通知封装。展示由主窗口根组件里的 <Toaster />（shadcn-vue sonner）承担，
+ * 这里只提供调用入口；通知会堆叠显示，连续触发时不会互相覆盖。
+ */
 export function useToast() {
   function showToast(options: string | ToastOptions) {
     const config = typeof options === 'string' ? { message: options, type: 'info' as const } : options
+    const opts = { duration: config.duration ?? DEFAULT_DURATION }
 
-    toastMessage.value = config.message
-    toastColor.value = config.type || 'info'
-    toastVisible.value = true
-
-    if (toastTimer) clearTimeout(toastTimer)
-
-    const duration = config.duration ?? 3000
-    toastTimer = setTimeout(() => {
-      toastVisible.value = false
-    }, duration)
+    switch (config.type || 'info') {
+      case 'success':
+        toast.success(config.message, opts)
+        break
+      case 'error':
+        toast.error(config.message, opts)
+        break
+      case 'warning':
+        toast.warning(config.message, opts)
+        break
+      default:
+        toast.info(config.message, opts)
+    }
   }
 
   function showSuccess(message: string, duration?: number) {
@@ -44,17 +50,10 @@ export function useToast() {
   }
 
   function hideToast() {
-    toastVisible.value = false
-    if (toastTimer) {
-      clearTimeout(toastTimer)
-      toastTimer = null
-    }
+    toast.dismiss()
   }
 
   return {
-    toastMessage,
-    toastVisible,
-    toastColor,
     showToast,
     showSuccess,
     showError,
