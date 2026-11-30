@@ -324,7 +324,7 @@ body.np-glass {
   grid-template-rows: 0 1fr 64px;
 }
 /* 玻璃质感正在播放：表面透明（body 一并透明，见上方全局样式） */
-:global(body.np-glass) .app-shell {
+body.np-glass .app-shell {
   background: transparent;
 }
 .app-titlebar { grid-area: tb; }

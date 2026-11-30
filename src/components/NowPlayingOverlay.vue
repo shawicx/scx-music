@@ -247,7 +247,9 @@ const repeatLabel = computed(() =>
   --np-play-bg: #ffffff;
   --np-play-fg: #16161d;
 }
-:global(.scx-light) .np {
+/* 祖先类直接写：scoped 只给末位复合选择器加 data-v，.scx-light 天然是全局的。
+ * 勿写成 :global(.scx-light) .np——Vue 会用括号内的内容替换整个选择器，.np 被丢弃 */
+.scx-light .np {
   background: rgba(240, 240, 238, 0.55); /* 浅色玻璃着色 */
   --np-fg: #1d1d1f;
   --np-fg-2: rgba(29, 29, 31, 0.68);
@@ -289,11 +291,11 @@ const repeatLabel = computed(() =>
   background: rgb(255 255 255 / 0.15);
   color: var(--np-fg);
 }
-:global(.scx-light) .np-glass-btn {
+.scx-light .np-glass-btn {
   background: rgb(255 255 255 / 0.55);
   border-color: rgb(0 0 0 / 0.08);
 }
-:global(.scx-light) .np-glass-btn:hover {
+.scx-light .np-glass-btn:hover {
   background: rgb(255 255 255 / 0.8);
 }
 
@@ -343,13 +345,16 @@ const repeatLabel = computed(() =>
   line-height: 1.12;
   letter-spacing: 0.005em;
   margin-top: 10px;
+  /* overflow:hidden 使它在歌词列（flex 列）里的最小高度变成 0：歌词一长、列放不下时
+   * 标题会被 flex 压扁、字形上下被裁。禁止收缩，把高度压力全部留给歌词滚动区 */
+  flex-shrink: 0;
   color: var(--np-fg);
   text-shadow: 0 2px 26px rgba(0, 0, 0, 0.25);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-:global(.scx-light) .np-title {
+.scx-light .np-title {
   text-shadow: none;
 }
 .np-artist {
@@ -388,7 +393,7 @@ const repeatLabel = computed(() =>
   border: 1px solid var(--np-panel-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 18px 50px rgba(0, 0, 0, 0.4);
 }
-:global(.scx-light) .np-panel {
+.scx-light .np-panel {
   box-shadow: 0 18px 50px rgba(20, 20, 24, 0.16);
 }
 .np-progress {
@@ -432,7 +437,7 @@ const repeatLabel = computed(() =>
   background: rgb(255 255 255 / 0.12);
   color: var(--np-fg);
 }
-:global(.scx-light) .np-icobtn:hover {
+.scx-light .np-icobtn:hover {
   background: rgb(0 0 0 / 0.06);
 }
 .np-icobtn.on {

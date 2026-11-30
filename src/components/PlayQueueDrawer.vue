@@ -113,7 +113,7 @@ watch(queue, (newQueue, oldQueue) => {
   -webkit-backdrop-filter: blur(30px) saturate(1.5);
   backdrop-filter: blur(30px) saturate(1.5);
 }
-:global(.scx-light) .drawer-inner {
+.scx-light .drawer-inner {
   background: var(--surface-3);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;

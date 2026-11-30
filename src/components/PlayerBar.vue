@@ -281,7 +281,7 @@ const repeatLabel = computed(() =>
   backdrop-filter: blur(var(--glass-blur)) saturate(1.5);
   border-top: var(--hairline-w) solid var(--hairline);
 }
-:global(.scx-light) .player-bar {
+.scx-light .player-bar {
   background: var(--surface-0);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;

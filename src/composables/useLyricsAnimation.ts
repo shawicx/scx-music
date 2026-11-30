@@ -26,9 +26,12 @@ export function useLyricsAnimation(
       else opacity = 0.55
 
       if (distance === 0) {
+        // 原点设在左缘：歌词行是撑满容器宽度的块，按默认的中心原点放大时左右各外扩 1% 宽度，
+        // 左缘会伸出滚动容器、被 overflow-x:hidden 裁掉（首字左侧被切），也会与其它行错开
         gsap.to(el, {
           opacity,
           scale: 1.02,
+          transformOrigin: 'left center',
           duration: 0.3,
           ease: easings.gentle,
         })

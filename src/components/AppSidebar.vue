@@ -313,7 +313,7 @@ function handleExportPlaylist(pl: Playlist) {
   overflow: hidden;
 }
 /* 浅色：极简实底，不用玻璃 */
-:global(.scx-light) .sidebar {
+.scx-light .sidebar {
   background: var(--surface-0);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -344,7 +344,7 @@ function handleExportPlaylist(pl: Playlist) {
 }
 /* macOS 原生标题栏在场（Overlay 被系统忽略）时无自绘标题行，侧栏从 y=0 开始，
  * 品牌行需让开顶部 28pt 红绿灯区，落到「资料库」组上方 */
-:global(.native-mac-bar) .sb-brand {
+.native-mac-bar .sb-brand {
   padding-top: 34px;
 }
 .sb-brand .mark {

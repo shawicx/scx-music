@@ -226,3 +226,23 @@ P1 启用 AppError 时保留了 60 处 `.map_err(|e| e.to_string())?` 残留（�
 - **锁定后无法从窗口本身解锁**：`setIgnoreCursorEvents(true)` 是整窗穿透，LockBadge 也不可点击；依赖 SettingsView "锁定"复选框作为唯一解锁入口（已加 tooltip 提示"锁定后窗口点击穿透，可在此解锁"）
 - **窗口位置在多显示器场景的持久化**：拖到副屏后位置仍持久化，但若副屏被移除/分辨率变化，Tauri 自动夹紧到主屏可见区
 - **跨 webview 的事件订阅开销**：`audio:progress` 每 500ms 广播到所有 webview，desktop-lyrics 窗口隐藏时仍接收；useLyrics 内部仅更新 `currentLineIndex` ref，开销可忽略
+
+## 前端样式陷阱
+
+### scoped 样式里的 `:global()` 误用（2026-11-29 修复）
+**风险：** `<style scoped>` 中写 `:global(.scx-light) .foo`，本意是「祖先全局、`.foo` 受作用域」。Vue 编译时会用括号内的内容**替换整个选择器**，得到 `.scx-light { … }`——`.foo` 被丢弃，规则落到 `<html>` 上
+**影响：** 全项目 13 处浅色覆盖（正在播放层、侧栏、播放条、播放队列、设置 tab、分段控件）自 UI 重构起从未生效：正在播放层在浅色主题下是白字配 `#ececea` 浅底；`:global(.native-mac-bar) .sb-brand` 则落到 `.app-shell` 上，把整个外壳垫高 34px。编译不报错，暗色主题下也看不出异常
+**缓解：** 祖先类直接写 `.scx-light .foo`——Vue 只给末位复合选择器加 `data-v`，祖先天然是全局的。新增浅色覆盖沿用此写法（见 frontend.md 主题系统）
+
+### 沉浸层标题被歌词列压扁（2026-11-29 修复）
+**风险：** `.np-title` 带 `overflow: hidden`（单行省略号），作为歌词列的 flex 子项其最小高度按规范视为 0；歌词一长、列放不下时会被 `flex-shrink` 压到 18–40px（应为 56px），字形上下被裁
+**缓解：** `flex-shrink: 0`，高度压力全部由歌词滚动区吸收。窗口极矮时歌词区会先被压没，标题保持完整
+
+### 当前行歌词放大裁掉首字左侧（2026-11-30 修复）
+**风险：** `useLyricsAnimation` 给当前行做 `scale: 1.02`，原点默认在元素中心；歌词行是撑满容器宽度的块，左右各外扩 1% 宽度（1200 宽窗口下约 5.8px），左缘伸出 `.lyrics-display`（`overflow-x: hidden`）被裁，首字左侧被切，且与其它行的左对齐错开
+**缓解：** 补间设 `transformOrigin: 'left center'`，只向右生长。给撑满宽度的块级整行加缩放/位移动画时都要留意变换原点
+
+### 原生毛玻璃跟随系统外观而非应用主题（未修复）
+**风险：** `lib.rs::apply_main_window_vibrancy` 用 `UnderWindowBackground` 且未指定 `EffectState`，材质明暗跟随**系统**外观；而 `.np` 只铺 55–58% 不透明的着色，沉浸层文字色跟随**应用内**主题设置
+**影响：** 两者不一致时（应用深色 + 系统浅色，或反之）着色后的底色变成中灰，文字对比度明显下降（按混色估算，深色应用 + 浅色系统时非活跃歌词约 2.7:1）。两者一致时无影响
+**缓解：** 暂未处理。方向：主题切换时经 IPC 让 Rust 侧重设 effects，并按明暗指定 `EffectState`（Active / Inactive 分别对应深色 / 浅色材质，需实测确认）；或提高 `.np` 着色不透明度（代价是桌面透出感变弱）

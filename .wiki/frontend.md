@@ -158,7 +158,7 @@
 - 支持 3 种主题模式：浅色（极简实底）、深色（玻璃材质）、跟随系统
 - **封面动态取色**：当前播放歌曲封面主色驱动 `--accent` 变量组（shadcn 组件的 primary / ring 跟随它；详见 stores/settings.ts 小节）；曲库界面保持中性，accent 只作用于播放体验
 - 中性表面：暗色 `#131318/#1b1b23/#23232e/#2a2a37`、浅色 `#ececea/#f5f5f4/rgba(0,0,0,.045)/#fff`（tokens.css `--surface-0..3`）
-- **令牌挂载点是 `<html>` 上的 `scx-dark`/`scx-light` 标记类**（useTheme 的 watch 按 isDark 切换），同一个 watch 还会同步维护 shadcn-vue 组件 `dark:` 变体所用的 `dark` 类——两者必须成对出现，否则组件浮层会与手写界面的明暗不一致；组件浅色覆盖一律写 `:global(.scx-light) .foo`；迷你播放器窗口经 `app:accent-changed` 负载的 `dark` 字段同步标记类
+- **令牌挂载点是 `<html>` 上的 `scx-dark`/`scx-light` 标记类**（useTheme 的 watch 按 isDark 切换），同一个 watch 还会同步维护 shadcn-vue 组件 `dark:` 变体所用的 `dark` 类——两者必须成对出现，否则组件浮层会与手写界面的明暗不一致；组件浅色覆盖一律写 `.scx-light .foo`（scoped 样式里直接写祖先类：Vue 只给末位复合选择器加 `data-v`，祖先天然是全局的。**不要写 `:global(.scx-light) .foo`**——`:global()` 会用括号内的内容替换整个选择器，`.foo` 被丢弃、规则落到 `<html>` 上；2026-11-29 修复前全项目 13 处浅色覆盖因此从未生效，正在播放层在浅色主题下是白字配浅底，详见 risks.md「前端样式陷阱」）；迷你播放器窗口经 `app:accent-changed` 负载的 `dark` 字段同步标记类
 - 分段控件/Tab 激活态：暗色 `rgba(255,255,255,0.1)` 浮起 + 字重 600 + 投影，浅色纯白浮起（SegControl.vue / SettingsView.vue tabbar / settings-card.css mode-toggle 三处一致）
 - 系统主题检测通过 VueUse 的 `usePreferredDark` 实现
 - 数据库持久化用户偏好；旧主题设置自动迁移
@@ -360,7 +360,7 @@ GSAP-powered animation system across five interaction scenarios:
 | `useViewModeFlip` | List ↔ Grid toggle | GSAP Flip layout animation with stagger |
 | `usePlayerExpand` | Player expand/collapse | Staggered timeline: bg-layer fade → cover scale 0.94→1 → lyrics column fade-up → progress/controls（2026-08-27 适配新沉浸式布局 DOM） |
 | PlayQueueDrawer | Play queue reorder | GSAP Flip list reorder on mode switch (0.35s) |
-| `useLyricsAnimation` | Lyrics display | Spotlight opacity gradient + GSAP ScrollTo |
+| `useLyricsAnimation` | Lyrics display | Spotlight opacity gradient + GSAP ScrollTo；当前行 `scale: 1.02` 以左缘为原点（`transformOrigin: 'left center'`，2026-11-30：歌词行是撑满容器宽度的块，按默认中心原点放大时左缘会伸出容器、被 `overflow-x: hidden` 裁掉首字左侧，并与其它行错开） |
 
 ### Pattern
 
@@ -516,4 +516,4 @@ common / sidebar / library / player / lyrics / miniPlayer / settings / playbackM
 
 缓解措施（2026-10-23）：全窗口 CSS `blur(64px)` 与沉浸层面板/按钮的 `backdrop-filter` 已全部移除——这是此类合成故障的最大嫌疑触发面，且 blur(64px) 本身 GPU 开销大。沉浸背景为**玻璃质感**（用户要求）：主窗口 `transparent: true` + lib.rs 给主窗口 `make_nswindow_transparent` + `apply_main_window_vibrancy`（NSVisualEffectView UnderWindowBackground，桌面从背后被原生模糊——CSS backdrop-filter 模糊不到桌面，必须原生材质）；`.np` 只铺半透明着色（暗 `--glass-bg` / 浅 rgba(240,240,238,.55)）。np 打开期间 body 挂 `np-glass` 类使 html→body→#app→app-shell 全链透明，主界面表面（侧栏/主区/播放条）`v-show` 隐藏，after-leave 后才恢复（避免退场动画期间闪回）。封面 `.np-cover` 正方形无圆角（`height:auto` 需两级选择器压过 CoverArt 内部 `height:100%`）；歌词偏移步进条收进控制面板内部（居中一行），不再浮于歌词上方。
 
-歌词可读性与布局（2026-10-23）：非活跃行 18px / 活跃行 26px 衬线；沉浸层 `--np-fg-3` 提到 55%、spotlight 衰减放缓（1/0.85/0.7/0.55，色阶由行基色提供）；`get_lyrics` 加 8s 兜底超时（LRCLIB 挂住时先显示暂无歌词，晚到结果自动补填）。歌词列高度约束用 **flex 链**：np-body 为 flex 行（此前 grid 的 `height:100%` 在 auto 行不解析→列被内容撑高、歌词溢出到面板外）。⚠️ np-body 不能设 `align-items:center`——cross 轴 center 会让歌词列高=内容高、stretch 失效（长歌词再次溢出）；垂直居中由封面列 `align-self:center` + 歌词列自身 `justify-content:center` 承担。歌词容器 `flex:0 1 auto` + 歌词滚动容器 `flex:1 1 auto; min-height:0`（缺 min-height:0 时 flex 子项下限=内容全高，同样溢出；basis 用 auto 而非 0，否则短歌词时容器塌缩为 0）——短内容整块垂直居中、长内容内部滚动；`.lyrics-display` 必须 `position:relative`（scrollToCurrent 的 offsetTop 以最近定位祖先为基准，锚点落在外层 .np-body 会每次多滚一个头部高度、把歌词推到面板外）。
+歌词可读性与布局（2026-10-23）：非活跃行 18px / 活跃行 26px 衬线；沉浸层 `--np-fg-3` 提到 55%、spotlight 衰减放缓（1/0.85/0.7/0.55，色阶由行基色提供）；`get_lyrics` 加 8s 兜底超时（LRCLIB 挂住时先显示暂无歌词，晚到结果自动补填）。歌词列高度约束用 **flex 链**：np-body 为 flex 行（此前 grid 的 `height:100%` 在 auto 行不解析→列被内容撑高、歌词溢出到面板外）。⚠️ np-body 不能设 `align-items:center`——cross 轴 center 会让歌词列高=内容高、stretch 失效（长歌词再次溢出）；垂直居中由封面列 `align-self:center` + 歌词列自身 `justify-content:center` 承担。歌词容器 `flex:0 1 auto` + 歌词滚动容器 `flex:1 1 auto; min-height:0`（缺 min-height:0 时 flex 子项下限=内容全高，同样溢出；basis 用 auto 而非 0，否则短歌词时容器塌缩为 0）——短内容整块垂直居中、长内容内部滚动；`.lyrics-display` 必须 `position:relative`（scrollToCurrent 的 offsetTop 以最近定位祖先为基准，锚点落在外层 .np-body 会每次多滚一个头部高度、把歌词推到面板外）。同一段 flex 链里 `.np-title` 必须 `flex-shrink: 0`（2026-11-29）：它带 `overflow: hidden`（单行省略号），作为歌词列的 flex 子项最小高度会被当作 0，歌词一长、列放不下时会被压扁到不足一行高、字形上下被裁；高度压力应全部由歌词滚动区吸收。

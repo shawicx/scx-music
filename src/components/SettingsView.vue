@@ -159,7 +159,7 @@ watch(activeTab, async () => {
     0 1px 3px rgba(0, 0, 0, 0.3),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
-:global(.scx-light) .tab-btn[aria-selected='true'] {
+.scx-light .tab-btn[aria-selected='true'] {
   background: #ffffff;
   box-shadow: 0 1px 4px rgba(20, 20, 24, 0.14);
 }

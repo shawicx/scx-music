@@ -77,7 +77,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
     0 1px 3px rgba(0, 0, 0, 0.3),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
-:global(.scx-light) .seg-btn[aria-pressed='true'] {
+.scx-light .seg-btn[aria-pressed='true'] {
   background: #ffffff;
   box-shadow: 0 1px 4px rgba(20, 20, 24, 0.14);
 }
