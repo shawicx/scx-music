@@ -7,6 +7,7 @@ import { useAudioEffectsStore } from '../stores/audioEffects'
 import { usePlaybackMode } from '../composables/usePlaybackMode'
 import { useI18n } from '../composables/useI18n'
 import { useLyrics } from '../composables/useLyrics'
+import { useToast } from '../composables/useToast'
 import { useMiniPlayer } from '../composables/useMiniPlayer'
 import LyricsDisplay from './LyricsDisplay.vue'
 import AppSlider from './common/AppSlider.vue'
@@ -44,7 +45,18 @@ const {
 const { addSongToPlaylist: addSong, removeSongFromPlaylist: removeSong } = libraryStore
 const { playlistSongs } = storeToRefs(libraryStore)
 
-const { lines, currentLineIndex, isLoading, offsetSecs, adjustOffset, resetOffset, getSeekTime } = useLyrics(currentSong)
+const {
+  lines,
+  currentLineIndex,
+  isLoading,
+  isRefreshing,
+  offsetSecs,
+  adjustOffset,
+  resetOffset,
+  refreshLyrics,
+  getSeekTime,
+} = useLyrics(currentSong)
+const { showError, showInfo } = useToast()
 
 const isLiked = computed(() => {
   if (!currentSong.value) return false
@@ -70,6 +82,16 @@ const progressModel = computed({
 
 function onLyricSeek(time: number) {
   seek(time)
+}
+
+/** 无歌词态点「重新搜索」：仍未找到给轻提示，失败给错误提示（歌词本身由 refreshLyrics 广播回填） */
+async function onRefreshLyrics() {
+  if (!currentSong.value) return
+  try {
+    if (!(await refreshLyrics())) showInfo(t('lyrics.refreshNone'))
+  } catch (e) {
+    showError(`${t('toast.lyricsRefreshFailed')}: ${(e as Error).message}`)
+  }
 }
 
 // 歌词偏移步进（仅有同步歌词时显示，悬浮于控制面板上方）
@@ -115,7 +137,10 @@ const repeatLabel = computed(() =>
           :current-line-index="currentLineIndex"
           :is-loading="isLoading"
           :get-seek-time="getSeekTime"
+          :can-refresh="!!currentSong"
+          :is-refreshing="isRefreshing"
           @seek="onLyricSeek"
+          @refresh="onRefreshLyrics"
         />
       </div>
     </div>

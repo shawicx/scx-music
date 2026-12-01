@@ -75,8 +75,8 @@ const result = await invokeCommand('command_name', { param: value })
 | **启动加载** | | | |
 | `get_bootstrap_data` | stores/library.ts | commands/bootstrap.rs | 单次加载全部应用数据（2026-06-21：playlist_songs 改单条查询 + Rust 侧 HashMap 分组，消除 N+1 prepare） |
 | **歌词** | | | |
-| `get_lyrics` | composables/useLyrics.ts | commands/lyrics.rs | 获取歌词 (缓存→内嵌→LRCLIB) |
-| `refresh_lyrics` | - | commands/lyrics.rs | 强制刷新歌词 |
+| `get_lyrics` | composables/useLyrics.ts | commands/lyrics.rs | 获取歌词 (缓存→内嵌→LRCLIB；`none` 负缓存过期视同未命中) |
+| `refresh_lyrics` | composables/useLyrics.ts | commands/lyrics.rs | 强制刷新歌词（跳过缓存：LRCLIB 优先、内嵌兜底；无歌词态「重新搜索歌词」按钮触发，完成后广播 `lyrics:refreshed`） |
 | `set_lyric_offset` | composables/useLyrics.ts | commands/lyrics.rs | 持久化歌词偏移（步进 0.1s、范围 ±10s；`UPDATE lyrics SET offset_secs`） |
 | **缓存清理** | | | |
 | `get_lyrics_cache_stats` | composables/useCache.ts | commands/cache.rs | 歌词缓存统计（总数/大小/孤儿数/by_source） |
@@ -187,14 +187,19 @@ App.vue onMounted
 
 ```
 歌曲切换
--> useLyrics.loadLyrics(song)
--> invoke('get_lyrics', {songId, filePath, title, artist, duration})
+-> useLyrics.fetchLyrics(song)
+-> invoke('get_lyrics', {songId, filePath, title, artist, durationSecs})
 -> lyrics.rs::get_lyrics()
-  ├─ SQLite 缓存命中 → 直接返回
+  ├─ SQLite 缓存命中（非 none，或 none 未过期）→ 直接返回
   ├─ Lofty 内嵌歌词 → 缓存 + 返回
-  └─ LRCLIB API 搜索 → 缓存 + 返回
--> 前端 LRC 解析
+  └─ LRCLIB：/api/get 精确匹配（需同步歌词）→ 否则 /api/search 按时长挑最佳 → 缓存 + 返回
+-> 前端 LRC 解析（只保留带时间戳的行）
 -> LyricsDisplay 同步显示
+
+无歌词态点「重新搜索歌词」
+-> useLyrics.refreshLyrics → invoke('refresh_lyrics', {songId, filePath, title, artist, durationSecs})
+-> emit('lyrics:refreshed', {songId})
+-> 各窗口的 useLyrics 实例（主窗口 + 桌面歌词）收到后对当前歌曲重读 get_lyrics（命中缓存，无网络）
 ```
 
 ### 主题切换流程
@@ -276,6 +281,7 @@ App.vue onMounted（在 startCheck 之后、迷你模式恢复之前）
 |------|------|---------|------|
 | `desktop-lyrics:config-changed` | 主窗口 → 歌词窗口 | `{ key: keyof DesktopLyricsConfig, value: any }` | SettingsView 修改配置后广播，歌词窗口实时响应 |
 | `desktop-lyrics:lock-changed` | 双向 | `boolean` | 锁定状态同步（任一窗口切换时广播） |
+| `lyrics:refreshed` | 主窗口 → 全部窗口 | `{ songId: string }` | `refresh_lyrics` 完成后广播；`useLyrics` 在主窗口和桌面歌词窗口各有一个实例，收到且 songId 为当前歌曲时重读缓存（2026-12-01） |
 
 ### 复用的既有事件
 

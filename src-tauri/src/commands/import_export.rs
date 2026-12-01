@@ -201,8 +201,8 @@ pub fn export_backup(
 
     // Lyrics
     let mut stmt = conn
-        .prepare("SELECT song_id, raw_lrc, source, offset_secs FROM lyrics")
-        ?;
+        .prepare("SELECT song_id, raw_lrc, source, offset_secs, fetched_at FROM lyrics")
+    ?;
     let lyrics: Vec<Lyric> = stmt
         .query_map([], |row| {
             Ok(Lyric {
@@ -210,6 +210,7 @@ pub fn export_backup(
                 raw_lrc: row.get(1)?,
                 source: row.get(2)?,
                 offset_secs: row.get(3)?,
+                fetched_at: row.get(4)?,
             })
         })
         ?
@@ -317,8 +318,8 @@ pub fn import_backup(
     for l in &data.lyrics {
         let rows = tx
             .execute(
-                "INSERT OR REPLACE INTO lyrics (song_id, raw_lrc, source, offset_secs) VALUES (?1, ?2, ?3, ?4)",
-                params![l.song_id, l.raw_lrc, l.source, l.offset_secs],
+                "INSERT OR REPLACE INTO lyrics (song_id, raw_lrc, source, offset_secs, fetched_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![l.song_id, l.raw_lrc, l.source, l.offset_secs, l.fetched_at],
             )
             ?;
         lyrics_imported += rows;

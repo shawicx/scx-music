@@ -68,4 +68,8 @@ pub struct Lyric {
     /// 备份/恢复时保留（原 model 遗漏此字段会导致 offset 丢失）。
     #[serde(default)]
     pub offset_secs: f64,
+    /// 缓存写入时间（Unix 秒），`source='none'` 负缓存据此判断是否过期。
+    /// 旧备份没有该字段 → None → 负缓存视为已过期，恢复后下次播放重查。
+    #[serde(default)]
+    pub fetched_at: Option<i64>,
 }

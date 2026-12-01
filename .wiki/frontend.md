@@ -15,7 +15,7 @@
 - **AnalysisView.vue** - 曲库分析（概览衬线数字格 + ECharts 图表（accent 单色阶梯）+ 专辑排行横条）
 - **StatsView.vue** - 听歌统计（双 Tab：`统计`=概览+最爱歌曲/歌手+流派环形+播放趋势+热力图（accent 单色阶梯）；`报告`=基于自然周期的听歌总结；tab/范围切换用 SegControl）
 - **NowPlayingOverlay.vue** - 正在播放沉浸层（全屏：封面 blur(64px) 背景 + accent 径向 tint；左大封面/右 eyebrow+衬线大标题+歌词；底部玻璃控制面板（白色 44px 播放键）；EQ 快捷面板与歌词偏移步进条保留；GSAP usePlayerExpand 进出场）。歌词列必须 `height: 100%` 有界（np-body → lyrics-column → lyrics-container → lyrics-display 滚动链），否则列高被内容撑开、歌词平铺沉到控制面板下方
-- **LyricsDisplay.vue** - 歌词显示组件（LRC 解析、同步滚动、点击跳转；14.5px 行 + 20px 衬线当前行，颜色走 `--np-fg*` 变量适配沉浸层明暗）
+- **LyricsDisplay.vue** - 歌词显示组件（LRC 解析、同步滚动、点击跳转；14.5px 行 + 20px 衬线当前行，颜色走 `--np-fg*` 变量适配沉浸层明暗）。无歌词态：「暂无歌词」+ 玻璃胶囊「重新搜索歌词」按钮（`canRefresh` 为真才显示，`isRefreshing` 时禁用、图标旋转、文案切「搜索中…」；点击 emit `refresh`；明暗两套配方同 `.np-glass-btn`，2026-12-01）
 - **player/CoverArt.vue** - 封面组件（songId → useCoverArt blob URL；无封面回退 accent 16% 着色底；尺寸由父级 CSS 控制）
 - **common/AppSlider.vue** - 自定义滑杆（3px track、hover 增粗、thumb 悬停浮现、pointer capture、键盘可达；`line`/`mini` 变体；进度/音量/迷你顶部进度线共用；项目自绘，不走 UI 组件库）
 - **common/SegControl.vue** - 分段控件（曲库浏览方式/显示方式/统计 tab/时间范围等共用）
@@ -271,7 +271,7 @@ SettingsView.vue 是容器（tab 切换），6 个 tab 各委托一个子组件�
 - **composables/usePlaybackMode.ts** - 播放模式切换（`cycleMode` 四态循环；另有双按钮 UI 用的 `toggleShuffle`（shuffle 独立开关）/ `cycleRepeat`（关→列表循环→单曲循环）/ `setPlaybackMode` 原子设置；变更后 regenerateQueue 重新生成队列）
 - **composables/useAudioEffects.ts** - EQ 音效管理（init 启动恢复 eq_preset/eq_enabled、switchPreset/setEnabled 实时生效并持久化；薄 Store 包装 `stores/audioEffects.ts`；App.vue onMounted 并行 init，2026-09-21 新增。全屏播放页有快捷入口：NowPlayingOverlay 控制区 mdi-tune-variant 按钮弹出预设面板）
 - **composables/usePlayQueue.ts** - 播放队列生成（Fisher-Yates 洗牌、模式映射：sequential/repeat_all=原序、repeat_one=仅当前歌曲、shuffle=洗牌后当前歌曲排首位）
-- **composables/useLyrics.ts** - 歌词获取 + LRC 解析 + 同步跟踪（listen promise 加 await，防卸载竞态泄漏）
+- **composables/useLyrics.ts** - 歌词获取 + LRC 解析 + 同步跟踪（listen promise 加 await，防卸载竞态泄漏；`refreshLyrics()` 跳过缓存重查并广播 `lyrics:refreshed`；监听 `lyrics:refreshed` 对当前歌曲重读缓存；只接受仍是当前歌曲的晚到响应，防快速切歌时上一首歌词覆盖，2026-12-01）
 - **composables/useDebounceSearch.ts** - 搜索防抖（300ms）
 - **composables/useOptimizedSort.ts** - 排序缓存（中文 locale 支持）
 - **composables/useImportExport.ts** - 导入导出功能（歌单导出 M3U/PLS、音乐库备份恢复、设置迁移）
@@ -388,13 +388,18 @@ LyricsDisplay.vue
 ```
 
 ### 歌词获取优先级
-1. **SQLite 缓存** → 命中则直接返回
+1. **SQLite 缓存** → 命中则直接返回（`none` 负缓存 7 天后过期，视同未命中）
 2. **内嵌歌词** → Lofty 从音频文件提取
-3. **LRCLIB API** → 按歌名/艺术家/时长搜索
+3. **LRCLIB API** → `/api/get` 精确匹配（需同步歌词）→ 回退 `/api/search` 按时长挑最佳
 4. **缓存写入** → 获取后写入 SQLite
 
+### 手动重试
+- 无歌词态点「重新搜索歌词」→ `useLyrics.refreshLyrics()` → `refresh_lyrics`（跳过缓存，LRCLIB 优先、内嵌兜底）→ `emit('lyrics:refreshed')`
+- 主窗口与桌面歌词窗口各有一个 `useLyrics` 实例，收到事件且 songId 为当前歌曲时各自重读 `get_lyrics`（命中缓存）
+- 仍未找到 → info toast「没有找到在线歌词」；请求失败 → error toast（文案在 `lyrics.refresh*` / `toast.lyricsRefreshFailed`）
+
 ### LRC 解析
-- 正则 `\[(\d{2}):(\d{2})\.(\d{2,3})](.*)` 解析时间戳
+- 正则 `\[(\d{2}):(\d{2})\.(\d{2,3})](.*)` 解析时间戳，**不带时间戳的纯文本行会被丢弃**（LRCLIB 的 plainLyrics / 内嵌纯文本歌词因此显示为「暂无歌词」，待办：静态展示纯文本歌词）
 - `LrcLine { time: number, text: string }` 结构
 
 ### 歌词偏移

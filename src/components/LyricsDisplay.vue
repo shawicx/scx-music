@@ -3,16 +3,21 @@ import { ref, computed } from 'vue'
 import type { LrcLine } from '../composables/useLyrics'
 import { useI18n } from '../composables/useI18n'
 import { useLyricsAnimation } from '../composables/useLyricsAnimation'
+import AppIcon from './common/AppIcon.vue'
 
 const props = defineProps<{
   lines: LrcLine[]
   currentLineIndex: number
   isLoading: boolean
   getSeekTime: (lineTime: number) => number
+  /** 有当前歌曲时才显示「重新搜索」（未播放时同样是空态，但搜索无意义） */
+  canRefresh: boolean
+  isRefreshing: boolean
 }>()
 
 const emit = defineEmits<{
   seek: [time: number]
+  refresh: []
 }>()
 
 const { t } = useI18n()
@@ -49,7 +54,16 @@ function onClickLine(line: LrcLine) {
         <div class="skeleton-line" v-for="i in 6" :key="i" />
       </div>
       <div v-else-if="lines.length === 0" class="lyrics-empty">
-        {{ t('lyrics.noLyrics') }}
+        <span>{{ t('lyrics.noLyrics') }}</span>
+        <button
+          v-if="canRefresh"
+          class="lyrics-refresh"
+          :disabled="isRefreshing"
+          @click="emit('refresh')"
+        >
+          <AppIcon icon="mdi-refresh" :size="15" :class="{ spinning: isRefreshing }" />
+          <span>{{ isRefreshing ? t('lyrics.refreshing') : t('lyrics.refresh') }}</span>
+        </button>
       </div>
       <template v-else>
         <div class="lyric-spacer" />
@@ -119,11 +133,48 @@ function onClickLine(line: LrcLine) {
 }
 .lyrics-empty {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 12px;
   height: 100%;
   color: var(--np-fg-3, var(--text-3));
   font-size: var(--text-md);
+}
+/* 「重新搜索」：沿用沉浸层玻璃按钮的明暗两套配方（同 .np-glass-btn） */
+.lyrics-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: var(--text-md);
+  color: var(--np-fg-2, var(--text-2));
+  background: rgb(255 255 255 / 0.07);
+  border: 1px solid rgb(255 255 255 / 0.1);
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+.lyrics-refresh:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.15);
+  color: var(--np-fg, var(--text-1));
+}
+.lyrics-refresh:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.scx-light .lyrics-refresh {
+  background: rgb(255 255 255 / 0.55);
+  border-color: rgb(0 0 0 / 0.08);
+}
+.scx-light .lyrics-refresh:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.8);
+}
+.lyrics-refresh .spinning {
+  animation: lyrics-spin 0.8s linear infinite;
+}
+@keyframes lyrics-spin {
+  to { transform: rotate(360deg); }
 }
 .lyrics-skeleton {
   display: flex;

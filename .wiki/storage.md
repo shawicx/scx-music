@@ -51,12 +51,15 @@
 - `mini-player.*` - 迷你播放器配置（前缀）
 - `shortcut.*` - 全局快捷键绑定（前缀）
 
-### lyrics (INIT_SCHEMA)
+### lyrics (INIT_SCHEMA + V7)
 **作用：** 歌词缓存
-**关键字段：** song_id (TEXT PK), raw_lrc (TEXT), source (TEXT), offset_secs (REAL)
+**关键字段：** song_id (TEXT PK), raw_lrc (TEXT), source (TEXT), offset_secs (REAL), fetched_at (INTEGER, Unix 秒, 可空)
 **source 值：** embedded / lrclib / none
+**fetched_at：** 缓存写入时间（V7 迁移新增）。仅 `source='none'` 行据此判断过期（TTL 7 天）；存量行为 NULL = 已过期，下次播放自动重查。正缓存永不过期。
 
 > **2026-06-26 修复：** `Lyric` model（`db/models.rs`）补全 `offset_secs` 字段（原遗漏，与表列不对应，导致备份/恢复丢失歌词偏移）。`import_export.rs` 的导出查询和导入 INSERT 同步补上该列。model 用 `#[serde(default)]` 确保旧备份文件（无此字段）反序列化兼容。
+>
+> **2026-12-01：** `fetched_at` 同样进入 `Lyric` model 与备份导入导出（`#[serde(default)]`，旧备份恢复出的 `none` 行视为已过期）。
 
 ### play_history (V6_PLAY_HISTORY)
 **作用：** 播放历史明细，驱动听歌统计（周/月/年报告、时段分布）

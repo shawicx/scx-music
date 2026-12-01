@@ -11,7 +11,11 @@
 ### LRCLIB API
 **风险：** LRCLIB 服务不可用或响应慢
 **影响：** 歌词获取失败
-**缓解：** 三级降级策略 (SQLite 缓存 → 内嵌歌词 → LRCLIB API)，缓存命中不依赖网络
+**缓解：** 三级降级策略 (SQLite 缓存 → 内嵌歌词 → LRCLIB API)，缓存命中不依赖网络；`none` 负缓存 7 天过期 + 无歌词态可手动「重新搜索歌词」
+
+**风险：** LRCLIB 单方面改响应 schema / 参数语义（已发生）
+**教训（2026-12-01）：** LRCLIB 把响应字段从 snake_case 改成 camelCase，`lyrics.rs` 的 `LrclibSearchResult` 按旧字段名反序列化，**每一次在线请求都 `missing field track_name`**；错误走 `Err` 不缓存、前端静默 catch，表面上只是「很多歌没歌词」，没有任何明显报错，实际在线歌词整体失效而 `source='lrclib'` 缓存为 0 条。
+**缓解：** ① 结构体 `#[serde(rename_all = "camelCase")]` + `alias` 兼容两代字段名；② 保留默认忽略的联网冒烟测试 `lrclib_live_end_to_end`（`cargo test lrclib_live -- --ignored`），发版前手跑一次即可发现 schema 漂移；③ 排查「没歌词」先查 `lyrics` 表 `source` 分布——`lrclib` 长期为 0 就是在线链路坏了，而不是曲库没歌词。
 
 ## 阻塞 IO
 

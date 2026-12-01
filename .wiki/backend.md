@@ -87,8 +87,8 @@
 - `get_bootstrap_data` - 单次 IPC 返回全部应用数据（songs + playlists + playlist_songs + settings）
 
 **commands/lyrics.rs** - 歌词管理
-- `get_lyrics` - 获取歌词（缓存 → 内嵌 → LRCLIB API）
-- `refresh_lyrics` - 强制刷新歌词（跳过缓存）
+- `get_lyrics` - 获取歌词（缓存 → 内嵌 → LRCLIB API；`source='none'` 负缓存超过 TTL 视同未命中）
+- `refresh_lyrics` - 强制刷新歌词（跳过缓存：LRCLIB 优先、内嵌兜底；前端 `useLyrics.refreshLyrics` 在无歌词态「重新搜索歌词」按钮调用）
 - `set_lyric_offset` - 持久化歌词偏移（`UPDATE lyrics SET offset_secs`；前端 `useLyrics.adjustOffset/resetOffset` 调用，步进 0.1s、范围 ±10s）
 
 **commands/cache.rs** - 缓存与冗余数据清理（2026-06-30 新增）
@@ -319,15 +319,25 @@ macOS CoreAudio 通过 CPAL 暴露设备时存在两个已知问题：
 **作用：** 多源歌词获取与缓存
 
 **获取链：**
-1. 查询 SQLite `lyrics` 表缓存
+1. 查询 SQLite `lyrics` 表缓存（`cached_lyrics`：无行或 `none` 已过期 → 未命中）
 2. 使用 Lofty 从音频文件提取内嵌歌词
-3. 调用 LRCLIB API (`https://lrclib.net/api/search`) 搜索歌词
-4. 结果写入 SQLite 缓存
+3. 调用 LRCLIB API：先 `/api/get` 精确匹配，再回退 `/api/search`
+4. 结果写入 SQLite 缓存（`upsert_lyrics`：`INSERT … ON CONFLICT(song_id) DO UPDATE`，多窗口并发写同一首歌不撞主键，并保留已有 offset）
 
-**LRCLIB 搜索策略：**
-- 参数：track_name, artist_name, duration
-- 优先选择有 synced_lyrics 的结果
-- 持久化 source 标记 (embedded / lrclib / none)
+**负缓存过期（2026-12-01）：**
+- `lyrics.fetched_at`（V7 迁移，Unix 秒）记录写入时间；`NEGATIVE_CACHE_TTL_SECS = 7 天`
+- `is_negative_cache_stale()`：仅对 `source='none'` 生效，`fetched_at` 为 NULL（迁移前旧行）或超过 TTL 即过期；正缓存永不过期
+- 迁移后**存量 `none` 行自动视为过期**，无需手动清缓存即可在下次播放重查
+
+**LRCLIB 查询策略（2026-12-01 修复）：**
+- 两步：`/api/get?artist_name&track_name&duration`（时长 ±2s 容差，单请求）拿到**同步歌词**才直接用；404 / 400 视为未命中、无歌词或仅纯文本时回退 `/api/search?q="<title> <artist>"`（最多 20 条、不分页），搜索也没有再退回 get 的纯文本（`choose_lyrics`）
+- 实测依据（27 首被误缓存为无歌词的歌）：get 单独命中 19、search `q` 命中 22、合并 22；get 会返回纯文本甚至空歌词的记录（城府/庐州月/月亮惹的祸），所以不能把 200 当命中。**`album_name` 不传**（带上后命中从 19 降到 10，专辑标签差异大）；**多艺术家保留完整字符串**（`素颜` 用 `许嵩/何曼婷` 精确命中，只取 `许嵩` 404）；search 的 `duration` 参数现行文档已不列、实测被忽略，已去掉
+- 404/400 以外的非 2xx、网络错误、解析失败均为 `Err`（429/5xx 时不再追加 search 请求）
+- 客户端带 `User-Agent: scx-music/<version> (https://github.com/shawicx/scx-music)`（LRCLIB 要求自报身份，未识别客户端限流更严）
+- 响应字段为 **camelCase**（`trackName`/`artistName`/`syncedLyrics`/`plainLyrics`），`LrclibTrack` 用 `#[serde(rename_all = "camelCase")]` + `alias` 兼容旧 snake_case。**故障记录：旧版只认 snake_case，LRCLIB 切换 schema 后每次请求都 `missing field track_name` → 走 Err 不缓存 → 前端 `useLyrics` 静默 catch → 显示「暂无歌词」；库里 `source='lrclib'` 的缓存为 0 条**
+- `pick_best()`：先过滤掉无任何歌词字段的结果（instrumental 记录两字段皆 null，不能让它凭时长更接近遮蔽有歌词的结果），再优先 syncedLyrics、其次时长最接近
+- 持久化 source 标记 (embedded / lrclib / none)。手动重试入口：播放页无歌词态「重新搜索歌词」→ `refresh_lyrics`（在线没有时回退内嵌，避免把已有内嵌歌词覆盖成 none）→ 广播 `lyrics:refreshed` 让各窗口 `useLyrics` 重读
+- 测试：纯函数（解析/选曲/TTL/缓存读写）有单测；`lrclib_live_end_to_end` 为默认忽略的联网冒烟测试（`cargo test lrclib_live -- --ignored`），走真实请求覆盖两步查询，LRCLIB 再改 schema 时可手动发现
 
 **错误区分（2026-06-21 重构）：**
 - 模块级 `OnceLock<reqwest::Client>`（10s 超时，避免每次调用重建）
@@ -389,9 +399,11 @@ macOS CoreAudio 通过 CPAL 暴露设备时存在两个已知问题：
 **Schema 结构：**
 - `INIT_SCHEMA` — 核心表（songs、playlists、playlist_songs、settings、lyrics）
 - `V6_PLAY_HISTORY` — 播放历史表（play_history）+ songs 缓存字段（play_count、total_play_duration）
+- `V7_LYRICS_FETCHED_AT` — `lyrics.fetched_at`（Unix 秒，可空），负缓存过期判断用；`column_exists()` 先查 `PRAGMA table_info` 再 `ALTER TABLE ADD COLUMN`，重复启动幂等
 
 **play_history 表：** id (自增主键), song_id (FK), played_at (时间戳), duration_secs (播放时长)
 **songs 缓存字段：** play_count (播放次数), total_play_duration (累计播放时长)
+**lyrics.fetched_at：** 缓存写入时间，仅 `source='none'` 行据此判断是否过期（TTL 7 天）；存量行为 NULL = 已过期
 
 ### db/models.rs - 数据模型
 
@@ -399,7 +411,7 @@ macOS CoreAudio 通过 CPAL 暴露设备时存在两个已知问题：
 - `Song` - id, title, artist, album, duration, duration_secs, quality, file_path, art_gradient, genre, file_size
 - `Playlist` - id, name, sort_order
 - `PlaylistSong` - playlist_id, song_id, sort_order
-- `Lyric` - song_id, raw_lrc, source, offset_secs（**2026-06-26 补全**：原 model 遗漏 `offset_secs` 字段,与 lyrics 表列不对应,导致备份/恢复丢失歌词偏移。现加 `#[serde(default)]` 确保旧备份文件兼容）
+- `Lyric` - song_id, raw_lrc, source, offset_secs, fetched_at（**2026-06-26 补全**：原 model 遗漏 `offset_secs` 字段,与 lyrics 表列不对应,导致备份/恢复丢失歌词偏移。现加 `#[serde(default)]` 确保旧备份文件兼容。**2026-12-01 补全 `fetched_at`**：同样 `#[serde(default)]`，旧备份无此字段 → None → 恢复出的 `none` 行视为已过期，下次播放重查）
 - `ListeningOverview` - 总播放次数、总播放时长、流派数、歌手数、**独立歌曲数（unique_song_count）**
 - `HourDuration` - 小时（0-23）+ 累计播放时长（用于时段分布图）
 

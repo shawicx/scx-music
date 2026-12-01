@@ -63,6 +63,29 @@ CREATE INDEX IF NOT EXISTS idx_play_history_song ON play_history(song_id);
 CREATE INDEX IF NOT EXISTS idx_play_history_played_at ON play_history(played_at);
 ";
 
+/// V7：lyrics.fetched_at（Unix 秒），记录缓存写入时间，用于 `source='none'` 负缓存过期判断。
+/// 存量行为 NULL，视为已过期，下次播放重新查询。
+const V7_LYRICS_FETCHED_AT: &str = "
+ALTER TABLE lyrics ADD COLUMN fetched_at INTEGER;
+";
+
+/// 表中是否已有某列（`ALTER TABLE ADD COLUMN` 不支持 IF NOT EXISTS，用于迁移幂等）。
+fn column_exists(
+    conn: &rusqlite::Connection,
+    table: &str,
+    column: &str,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let name: String = row.get(1)?;
+        if name == column {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub fn run_migrations(conn: &rusqlite::Connection) -> Result<(), Box<dyn std::error::Error>> {
     conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
     conn.execute_batch(INIT_SCHEMA)?;
@@ -88,5 +111,36 @@ pub fn run_migrations(conn: &rusqlite::Connection) -> Result<(), Box<dyn std::er
         );
     }
 
+    // V7: lyrics.fetched_at（负缓存过期时间戳；存量行保持 NULL = 已过期）
+    if !column_exists(conn, "lyrics", "fetched_at")? {
+        conn.execute_batch(V7_LYRICS_FETCHED_AT)?;
+    }
+
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrations_are_idempotent_and_add_lyrics_fetched_at() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        run_migrations(&conn).unwrap();
+        run_migrations(&conn).unwrap();
+
+        assert!(column_exists(&conn, "lyrics", "fetched_at").unwrap());
+        assert!(column_exists(&conn, "lyrics", "song_id").unwrap());
+        assert!(!column_exists(&conn, "lyrics", "nope").unwrap());
+        // 新列为可空，旧行插入语句（不含该列）仍然合法
+        conn.execute(
+            "INSERT INTO lyrics (song_id, raw_lrc, source, offset_secs) VALUES ('s1', NULL, 'none', 0.0)",
+            [],
+        )
+        .unwrap();
+        let fetched_at: Option<i64> = conn
+            .query_row("SELECT fetched_at FROM lyrics WHERE song_id = 's1'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(fetched_at, None);
+    }
 }

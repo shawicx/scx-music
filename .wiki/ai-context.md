@@ -92,10 +92,11 @@ UI -> useLibraryStore.importToPlaylist()
 
 ### 获取歌词
 ```
-歌曲切换 -> useLyrics.loadLyrics(song)
--> invoke('get_lyrics', {songId, filePath, title, artist, duration})
--> lyrics.rs: SQLite 缓存 → Lofty 内嵌 → LRCLIB API
+歌曲切换 -> useLyrics.fetchLyrics(song)
+-> invoke('get_lyrics', {songId, filePath, title, artist, durationSecs})
+-> lyrics.rs: SQLite 缓存（none 负缓存 7 天过期）→ Lofty 内嵌 → LRCLIB（/api/get 精确匹配 → /api/search 兜底）
 -> 前端 LRC 解析 -> LyricsDisplay 同步显示
+无歌词态「重新搜索歌词」-> refresh_lyrics -> emit('lyrics:refreshed') -> 各窗口 useLyrics 重读缓存
 ```
 
 ## 模块职责

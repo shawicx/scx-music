@@ -1,7 +1,8 @@
 import { ref, watch, onUnmounted, type Ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
-import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
 import type { Song } from '../types'
+import { invokeCommand } from '../utils/errorHandler'
 import { parseLrc, type LrcLine } from '../utils/lyrics'
 
 export type { LrcLine }
@@ -12,6 +13,10 @@ interface LyricsResult {
   offsetSecs: number
 }
 
+/** 歌词刷新完成后广播的事件（payload: { songId }）：
+ * useLyrics 在主窗口和桌面歌词窗口各有一个实例，收到后各自重读缓存（命中缓存，无网络）。 */
+export const LYRICS_REFRESHED_EVENT = 'lyrics:refreshed'
+
 const OFFSET_MIN = -10.0
 const OFFSET_MAX = 10.0
 
@@ -19,10 +24,11 @@ export function useLyrics(currentSong: Ref<Song | null>) {
   const lines = ref<LrcLine[]>([])
   const currentLineIndex = ref(-1)
   const isLoading = ref(false)
+  const isRefreshing = ref(false)
   const rawLrc = ref<string | null>(null)
   const source = ref('')
   const offsetSecs = ref(0)
-  let _unlisten: UnlistenFn | null = null
+  let _unlisteners: UnlistenFn[] = []
   let _listenPromise: Promise<void> | null = null
 
   async function fetchLyrics(song: Song) {
@@ -44,6 +50,8 @@ export function useLyrics(currentSong: Ref<Song | null>) {
         }
       })
       const result = await Promise.race([invokeP, timeoutP])
+      // 快速切歌时上一首的响应可能晚到，只接受仍是当前歌曲的结果
+      if (currentSong.value?.id !== song.id) return
       if (result && result.rawLrc) {
         rawLrc.value = result.rawLrc
         source.value = result.source
@@ -56,12 +64,36 @@ export function useLyrics(currentSong: Ref<Song | null>) {
         lines.value = []
       }
     } catch {
+      if (currentSong.value?.id !== song.id) return
       rawLrc.value = null
       lines.value = []
       offsetSecs.value = 0
     } finally {
-      isLoading.value = false
-      currentLineIndex.value = -1
+      if (currentSong.value?.id === song.id) {
+        isLoading.value = false
+        currentLineIndex.value = -1
+      }
+    }
+  }
+
+  /** 跳过缓存重新解析当前歌曲歌词。返回是否拿到了歌词；请求失败抛错由调用方提示。 */
+  async function refreshLyrics(): Promise<boolean> {
+    const song = currentSong.value
+    if (!song || isRefreshing.value) return false
+    isRefreshing.value = true
+    try {
+      const result = await invokeCommand<LyricsResult | null>('refresh_lyrics', {
+        songId: song.id,
+        filePath: song.filePath,
+        title: song.title,
+        artist: song.artist,
+        durationSecs: song.durationSecs,
+      })
+      // 后端已覆盖缓存，广播让各窗口实例重读
+      await emit(LYRICS_REFRESHED_EVENT, { songId: song.id })
+      return !!result?.rawLrc
+    } finally {
+      isRefreshing.value = false
     }
   }
 
@@ -109,20 +141,33 @@ export function useLyrics(currentSong: Ref<Song | null>) {
     return lineTime - offsetSecs.value
   }
 
-  function setupProgressListener() {
+  function setupListeners() {
     if (_listenPromise) return // 已在注册中
-    _listenPromise = listen<{ current: number; duration: number }>(
-      'audio:progress',
-      (e) => {
-        computeCurrentLine(e.payload.current)
-      },
-    )
-      .then((un) => {
-        _unlisten = un
-      })
-      .catch((e) => {
-        console.error('[useLyrics] listen audio:progress failed:', e)
-      })
+    // 各监听独立注册：任一失败不影响其余，unlisten 逐个回收
+    const register = (name: string, p: Promise<UnlistenFn>) =>
+      p.then(
+        (un) => {
+          _unlisteners.push(un)
+        },
+        (e) => {
+          console.error(`[useLyrics] listen ${name} failed:`, e)
+        },
+      )
+    _listenPromise = Promise.all([
+      register(
+        'audio:progress',
+        listen<{ current: number; duration: number }>('audio:progress', (e) => {
+          computeCurrentLine(e.payload.current)
+        }),
+      ),
+      register(
+        LYRICS_REFRESHED_EVENT,
+        listen<{ songId: string }>(LYRICS_REFRESHED_EVENT, (e) => {
+          const song = currentSong.value
+          if (song && song.id === e.payload.songId) void fetchLyrics(song)
+        }),
+      ),
+    ]).then(() => {})
   }
 
   watch(currentSong, async (song, oldSong) => {
@@ -133,18 +178,20 @@ export function useLyrics(currentSong: Ref<Song | null>) {
       rawLrc.value = null
       currentLineIndex.value = -1
       offsetSecs.value = 0
+      // 在途请求的 finally 会因 currentSong 已清空而跳过收尾，这里兜底
+      isLoading.value = false
     }
   }, { immediate: true })
 
-  setupProgressListener()
+  setupListeners()
 
   onUnmounted(async () => {
     // 等待 listen promise 完成后再 unlisten，避免 cleanup 早于 listen 完成导致泄漏
     if (_listenPromise) {
       await _listenPromise.catch(() => {})
     }
-    _unlisten?.()
-    _unlisten = null
+    _unlisteners.forEach((un) => un())
+    _unlisteners = []
     _listenPromise = null
   })
 
@@ -152,9 +199,11 @@ export function useLyrics(currentSong: Ref<Song | null>) {
     lines,
     currentLineIndex,
     isLoading,
+    isRefreshing,
     rawLrc,
     source,
     offsetSecs,
+    refreshLyrics,
     adjustOffset,
     resetOffset,
     getSeekTime,

@@ -72,6 +72,9 @@ export default {
   },
   lyrics: {
     noLyrics: '暂无歌词',
+    refresh: '重新搜索歌词',
+    refreshing: '搜索中…',
+    refreshNone: '没有找到在线歌词',
     resetOffset: '重置',
     offsetReset: '歌词偏移已重置',
     desktopLyrics: {
@@ -284,6 +287,7 @@ export default {
     settingsImported: '已导入 {count} 项设置',
     settingsImportFailed: '设置导入失败',
     offsetResetFailed: '歌词偏移重置失败',
+    lyricsRefreshFailed: '歌词搜索失败',
     lyricsCacheCleared: '已清理 {count} 条歌词缓存',
     coverCacheCleared: '已清理 {count} 个封面缓存文件',
     orphanLyricsCleared: '已清理 {count} 条冗余数据',

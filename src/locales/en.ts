@@ -72,6 +72,9 @@ export default {
   },
   lyrics: {
     noLyrics: 'No lyrics available',
+    refresh: 'Search lyrics again',
+    refreshing: 'Searching…',
+    refreshNone: 'No online lyrics found',
     resetOffset: 'Reset',
     offsetReset: 'Lyric offset reset',
     desktopLyrics: {
@@ -284,6 +287,7 @@ export default {
     settingsImported: '{count} settings imported',
     settingsImportFailed: 'Failed to import settings',
     offsetResetFailed: 'Failed to reset lyric offset',
+    lyricsRefreshFailed: 'Lyrics search failed',
     lyricsCacheCleared: 'Cleared {count} lyrics cache entries',
     coverCacheCleared: 'Cleared {count} cover cache files',
     orphanLyricsCleared: 'Cleaned {count} orphan entries',
