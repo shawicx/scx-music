@@ -335,6 +335,7 @@ pub fn run() {
             commands::cache::clear_orphan_lyrics,
             commands::cache::clear_play_history,
             commands::covers::get_song_cover,
+            commands::covers::refresh_song_cover,
             commands::covers::get_cover_accent,
             commands::covers::get_cover_cache_stats,
             commands::covers::clear_cover_cache,

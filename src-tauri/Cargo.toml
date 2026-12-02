@@ -39,6 +39,10 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-autostart = "2"
 # 封面动态取色：解码内嵌封面缩略图后做直方图量化
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif", "tiff"] }
+# 在线封面/专辑：异步命令里的节流锁与信号量（tokio 已由 reqwest 引入，仅声明用到的 feature）
+tokio = { version = "1", features = ["sync"] }
+# 在线元数据比对的繁→简转换（iTunes 港台店返回繁体）
+fast2s = "0.3"
 
 # macOS 桌面歌词透明窗口:强制 NSWindow 透明(WKWebView 原生层双保险)
 [target.'cfg(target_os = "macos")'.dependencies]

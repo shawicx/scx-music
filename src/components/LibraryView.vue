@@ -49,6 +49,7 @@ const {
   toggleSortOrder,
   addSongToPlaylist,
   removeSongFromPlaylist,
+  matchOnlineCover,
 } = libraryStore
 
 const {
@@ -164,6 +165,11 @@ function handleRenameSong() {
   }
 }
 
+function handleMatchOnline() {
+  // 失败提示已由 matchOnlineCover 弹出，这里吞掉 rejection 避免未处理 Promise
+  void matchOnlineCover(menuSongId.value).catch(() => {})
+}
+
 function handleSortBy(value: 'title' | 'artist' | 'album' | 'duration' | 'default') {
   if (sortBy.value === value && value !== 'default') {
     toggleSortOrder()
@@ -263,6 +269,9 @@ const emptyStateType = computed(() => {
             <ContextMenuSeparator />
             <ContextMenuItem @select="handleRenameSong">
               {{ t('library.rename') }}
+            </ContextMenuItem>
+            <ContextMenuItem @select="handleMatchOnline">
+              {{ t('library.matchOnline') }}
             </ContextMenuItem>
           </ContextMenuContent>
         </ContextMenu>

@@ -84,7 +84,7 @@ onUnmounted(() => {
 
     <!-- 主行：封面 + 元信息 + 控制 -->
     <div class="m-row">
-      <span class="m-cover"><CoverArt :song-id="currentSong?.id" /></span>
+      <span class="m-cover"><CoverArt :song-id="currentSong?.id" priority /></span>
       <span class="m-meta">
         <span class="m-title">{{ currentSong?.title ?? t('player.notPlaying') }}</span>
         <span class="m-artist num">{{

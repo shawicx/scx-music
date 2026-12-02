@@ -18,6 +18,7 @@
 **关键字段：** id (TEXT PK), title, artist, album, duration (TEXT), duration_secs (REAL), quality, file_path (TEXT UNIQUE), art_gradient, genre, file_size, created_at
 **缓存列（V6 新增）：** play_count (INTEGER, 默认 0), total_play_duration (REAL, 默认 0.0)
 **索引：** id (PK), file_path (UNIQUE), artist, album, title, created_at, genre
+**album 在线补全（2026-12-02）：** 扫描时缺失专辑标签写入占位值 `Unknown Album`；在线匹配（`covers.rs::fill_album`）命中专辑名时**仅当仍是占位值**才回写，专辑名按用户标签简繁转换（简体标签 → 简体）。`upsert_songs` 重新导入时若文件标签仍无专辑则保留库里的值，不会冲掉
 
 ### playlists (INIT_SCHEMA)
 **作用：** 存储播放列表
@@ -71,7 +72,15 @@
 ## Cache
 
 **前端：** Pinia Store 状态缓存，虚拟滚动优化大量数据渲染
-**后端：** 歌词缓存 (lyrics 表)，无其他缓存层，直接查询 SQLite
+**后端：** 歌词缓存（lyrics 表）+ 封面文件缓存（下），其余直接查询 SQLite
+
+### 封面文件缓存（`{app_cache_dir}/covers/`，macOS 为 `~/Library/Caches/com.scx-music.app/covers/`）
+
+- `{song_id}.{jpg|png|webp}` — 封面字节（内嵌提取或在线下载；扩展名按魔数判断）
+- `{song_id}.none` — 封面负缓存：在线确认无封面时写入，**内容为写入时间（Unix 秒）**，7 天后过期重查。旧版写的是空文件（永久负缓存），现一律视为已过期，存量标记下次访问自动走在线
+- `{song_id}.album.none` — 专辑名负缓存：有封面但专辑是占位值的歌，后台只查专辑名，在线确认查不到时写入（TTL 同上）
+- 网络错误/熔断**不写**负缓存，下次请求自动重试
+- 清理：设置 → 数据管理 → 清空封面缓存（删除目录内全部文件，前端同步作废 blob URL）
 
 **缓存清理（2026-06-30 新增）：** `commands/cache.rs` 提供 5 个命令：
 - `get_lyrics_cache_stats` / `get_play_history_stats` — 统计规模（条数/大小/孤儿数/最早时间）

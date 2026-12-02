@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { Event } from '@tauri-apps/api/event'
 
 // mock invokeCommand：默认无封面（空 ArrayBuffer）
 const invokeCommandMock = vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>()
@@ -6,7 +7,18 @@ vi.mock('../utils/errorHandler', () => ({
   invokeCommand: (cmd: string, args?: Record<string, unknown>) => invokeCommandMock(cmd, args),
 }))
 
-import { getCoverUrl, evictCoverUrlCache, sniffImageMime } from './useCoverArt'
+// mock 事件监听：记录 cover:updated 的 handler，测试里手动触发。
+// 监听在模块内幂等（只注册一次），所以记录数组不随用例重置
+type Listener = (event: Event<unknown>) => void
+const registeredListeners: Array<{ name: string; handler: Listener }> = []
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: (name: string, handler: Listener) => {
+    registeredListeners.push({ name, handler })
+    return Promise.resolve(() => {})
+  },
+}))
+
+import { getCoverUrl, evictCoverUrlCache, sniffImageMime, refreshSongCover, coverTick } from './useCoverArt'
 
 // jsdom 无 URL.createObjectURL，stub 之
 let blobSeq = 0
@@ -14,6 +26,7 @@ beforeEach(() => {
   invokeCommandMock.mockReset()
   invokeCommandMock.mockResolvedValue(new ArrayBuffer(0))
   evictCoverUrlCache()
+  coverTick.value = 0
   blobSeq = 0
   ;(URL as unknown as Record<string, unknown>).createObjectURL = vi.fn(() => `blob:mock-${++blobSeq}`)
   ;(URL as unknown as Record<string, unknown>).revokeObjectURL = vi.fn()
@@ -68,5 +81,37 @@ describe('getCoverUrl', () => {
     await getCoverUrl('s1')
     expect(invokeCommandMock).toHaveBeenCalledTimes(2)
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-1')
+  })
+
+  it('priority 透传给后端（当前播放歌曲走前台通道）', async () => {
+    await getCoverUrl('s1', true)
+    expect(invokeCommandMock).toHaveBeenCalledWith('get_song_cover', { songId: 's1', priority: true })
+    await getCoverUrl('s2')
+    expect(invokeCommandMock).toHaveBeenLastCalledWith('get_song_cover', { songId: 's2', priority: false })
+  })
+
+  it('收到 cover:updated 后作废该歌曲缓存并自增 coverTick', async () => {
+    invokeCommandMock.mockResolvedValue(PNG_BYTES.buffer)
+    await getCoverUrl('s1')
+    const { name, handler } = registeredListeners[registeredListeners.length - 1]
+    expect(name).toBe('cover:updated')
+
+    handler({ payload: 's1' } as Event<unknown>)
+    expect(coverTick.value).toBe(1)
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-1')
+    await getCoverUrl('s1')
+    expect(invokeCommandMock).toHaveBeenCalledTimes(2)
+    expect(await getCoverUrl('s1')).toBe('blob:mock-2')
+  })
+
+  it('refreshSongCover 调用 refresh_song_cover 并作废缓存', async () => {
+    invokeCommandMock.mockImplementation(async (cmd) =>
+      cmd === 'refresh_song_cover' ? { found: true, album: '自定义' } : PNG_BYTES.buffer,
+    )
+    await getCoverUrl('s1')
+    const result = await refreshSongCover('s1')
+    expect(result).toEqual({ found: true, album: '自定义' })
+    expect(invokeCommandMock).toHaveBeenCalledWith('refresh_song_cover', { songId: 's1' })
+    expect(coverTick.value).toBe(1)
   })
 })

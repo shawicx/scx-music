@@ -1,9 +1,10 @@
 import { ref, watch, computed, toRef } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
-import { emit } from '@tauri-apps/api/event'
+import { emit, listen } from '@tauri-apps/api/event'
 import { usePreferredDark } from '@vueuse/core'
 import type { ThemeColor, ThemeMode } from '../constants/theme'
 import { themeMeta } from '../constants/theme'
+import { COVER_UPDATED_EVENT } from './useCoverArt'
 
 /** Rust get_cover_accent 返回的封面主色（HSL）。 */
 export interface AccentHsl {
@@ -299,26 +300,34 @@ export async function startCoverAccentWatcher() {
   const dynamicColor = toRef(() => settings.dynamicColor)
   const setCoverAccent = settings.setCoverAccent
   let requestSeq = 0
+  /** 取封面主色；等待期间歌曲已切换则丢弃过期结果。 */
+  const fetchAccent = async (songId: string) => {
+    const seq = ++requestSeq
+    try {
+      const hsl = await invoke<AccentHsl | null>('get_cover_accent', { songId })
+      if (seq !== requestSeq) return
+      setCoverAccent(hsl)
+    } catch (e) {
+      console.error('get_cover_accent failed:', e)
+    }
+  }
   watch(
     () => player.currentSong?.id,
     async (songId) => {
       if (!dynamicColor.value) return
-      const seq = ++requestSeq
       if (!songId) {
+        requestSeq++
         setCoverAccent(null)
         return
       }
-      try {
-        const hsl = await invoke<AccentHsl | null>('get_cover_accent', { songId })
-        // 等待期间歌曲已切换：丢弃过期结果
-        if (seq !== requestSeq) return
-        setCoverAccent(hsl)
-      } catch (e) {
-        console.error('get_cover_accent failed:', e)
-      }
+      await fetchAccent(songId)
     },
     { immediate: true },
   )
+  // 封面在线匹配晚到 / 手动重新匹配后（后端广播 cover:updated，payload: songId）重取当前歌曲主色
+  void listen<string>(COVER_UPDATED_EVENT, (e) => {
+    if (dynamicColor.value && e.payload === player.currentSong?.id) void fetchAccent(e.payload)
+  }).catch((err) => console.error('[useTheme] listen cover:updated failed:', err))
   // 开关变化时对当前歌曲立即重取/重置
   watch(dynamicColor, async (on) => {
     if (!on) {

@@ -17,6 +17,15 @@
 **教训（2026-12-01）：** LRCLIB 把响应字段从 snake_case 改成 camelCase，`lyrics.rs` 的 `LrclibSearchResult` 按旧字段名反序列化，**每一次在线请求都 `missing field track_name`**；错误走 `Err` 不缓存、前端静默 catch，表面上只是「很多歌没歌词」，没有任何明显报错，实际在线歌词整体失效而 `source='lrclib'` 缓存为 0 条。
 **缓解：** ① 结构体 `#[serde(rename_all = "camelCase")]` + `alias` 兼容两代字段名；② 保留默认忽略的联网冒烟测试 `lrclib_live_end_to_end`（`cargo test lrclib_live -- --ignored`），发版前手跑一次即可发现 schema 漂移；③ 排查「没歌词」先查 `lyrics` 表 `source` 分布——`lrclib` 长期为 0 就是在线链路坏了，而不是曲库没歌词。
 
+### iTunes Search API（在线封面/专辑，2026-12-02）
+**风险：** 限流、服务不可用、单方面改 schema / 封面尺寸段
+**影响：** 缺内嵌封面的歌拿不到封面、缺专辑标签的歌补不上专辑名
+**缓解：** ① 全局串行节流 3.1s/次（Apple 文档建议约 20 次/分钟）+ 连续失败 3 次熔断 5 分钟；② `Ok(None)`（确认无，写 7 天负缓存）与 `Err`（网络错误，不缓存）严格区分，与歌词同策略；③ `ItunesTrack` 字段全 `Option`，`itunes_live_end_to_end` 联网冒烟（`cargo test itunes_live -- --ignored`）发版前手跑
+
+**选型教训（2026-12-01 实测）：** iTunes `country=cn` 对中文歌全部返回空（0/28），必须用港台店 `tw`；港台店返回繁体，与简体标签逐字比不上，必须 `fast2s` 繁→简后再比对、写回时按用户标签简繁转换，否则「自定义/自定義」会裂成两张专辑。网易云非官方接口虽对华语覆盖最好、最快，但连续约 11 次请求后被反爬限流返回空，且与「真没有」形态相同，无法安全区分，不适合做自动链路。Deezer 在国内网络直接超时；MusicBrainz 大量 503 且每首 2–3 次请求
+
+**匹配风险：** 同名不同版（Live / DJ / 翻唱）抢封面。缓解见 `online_metadata.rs::pick_best` 分级规则：带版本限定词的候选必须时长 ±3s 内；艺术家未知时只认时长；整张专辑 rip 的文件按「专辑名 = 歌名且艺术家一致」兜底拿专辑封面。手动入口：歌曲右键「在线匹配封面/专辑」可重新匹配；错配时同入口覆盖
+
 ## 阻塞 IO
 
 ### 文件扫描

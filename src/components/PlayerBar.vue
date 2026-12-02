@@ -126,7 +126,7 @@ const repeatLabel = computed(() =>
     <!-- 左：封面 + 元信息 + 收藏 -->
     <div class="pb-left">
       <button class="pb-cover" :disabled="!currentSong" aria-label="展开正在播放" @click.stop="emit('expand')">
-        <CoverArt :song-id="currentSong?.id" class="cover-fill" />
+        <CoverArt :song-id="currentSong?.id" priority class="cover-fill" />
       </button>
       <button class="pb-meta" :disabled="!currentSong" @click.stop="emit('expand')">
         <span class="pb-title">{{ currentSong?.title ?? t('player.notPlaying') }}</span>

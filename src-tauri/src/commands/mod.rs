@@ -4,6 +4,7 @@ pub mod bootstrap;
 pub mod covers;
 pub mod import_export;
 pub mod lyrics;
+pub mod online_metadata;
 pub mod playlists;
 pub mod settings;
 pub mod shortcuts;

@@ -62,6 +62,7 @@
 **commands/songs.rs** - 歌曲数据操作
 - `get_all_songs` - 获取所有歌曲
 - `upsert_songs` - 批量插入/更新歌曲（返回实际 DB ID）。**2026-06-26 优化：用 `INSERT ... ON CONFLICT ... RETURNING id` 单条 upsert 同时取回 id，消除原 N 次 `SELECT id WHERE file_path=?` 回查（N+1 → N）**。要求 SQLite ≥ 3.35（rusqlite 0.31 bundled 捆绑 3.45，满足）
+- 2026-12-02：`album` 列改为 `CASE WHEN excluded.album IN ('', 'Unknown Album') THEN songs.album ELSE excluded.album END`——重新导入时文件标签仍无专辑则**保留库里现有的专辑名**，在线匹配回写的专辑不会被冲掉（`upsert_songs_inner(&Connection)` 纯函数有单测）
 - `delete_songs` - 删除歌曲
 - `rename_song` - 重命名歌曲（更新元数据标签 + 重命名文件 + 更新数据库）
 
@@ -99,10 +100,15 @@
 
 设计：核心 SQL 提取为 `_inner(&Connection)` 纯函数，命令做薄包装调 `lock_or_recover`，便于内存 SQLite 单元测试。`clear_play_history` 用 SQLite 内置 `datetime('now', '-N days')` 计算阈值避免时区问题；before_days=0 或负数返回 `InvalidArgument`。
 
-**commands/covers.rs** - 专辑封面提取与缓存（2026-08-27 新增）
-- `get_song_cover(song_id)` - 获取封面 raw bytes（`tauri::ipc::Response` 直传，前端收 ArrayBuffer；空 body = 无封面）。按需提取：查 songs 表 file_path → `{app_cache_dir}/covers/{song_id}.{ext}` 文件缓存 → 未命中用 Lofty 提取内嵌 picture（`Probe` + `read_properties(false)` 跳过帧扫描）；无内嵌封面写 `{song_id}.none` 负缓存标记
-- `get_cover_accent(song_id)` - **封面动态取色（2026-10-22 新增）**：复用封面缓存管线拿 bytes → `image` crate（default-features=false，仅 jpeg/png/webp/bmp/gif/tiff）在 `spawn_blocking` 解码 48×48 缩略图 → 36 色相桶 × 3 明度档直方图（饱和度加权，跳过过暗/过亮像素）→ 桶内 RGB 均值转 HSL 返回 `AccentHsl{h,s,l}`；`static OnceLock<Mutex<HashMap>>` 进程内缓存；无封面/解码失败返回 `Ok(None)`（前端回退六色主题）。明暗钳制在前端完成
-- `get_cover_cache_stats` / `clear_cover_cache` - 封面缓存统计与清理（接入 cache 体系，设置 → 数据管理）
+**commands/covers.rs** - 专辑封面提取、文件缓存与在线补全（2026-08-27 新增，2026-12-02 接入在线层）
+- `get_song_cover(song_id, priority?)` - 获取封面 raw bytes（`tauri::ipc::Response` 直传，前端收 ArrayBuffer；空 body = 无封面）。管线与歌词同构：`{app_cache_dir}/covers/{song_id}.{ext}` 文件缓存 → `{song_id}.none` 负缓存（未过期直接判无）→ Lofty 提取内嵌 picture（`Probe` + `read_properties(false)` 跳过帧扫描）→ **在线查询**（`online_metadata.rs`，iTunes）下载封面写缓存。`priority=true`（当前播放歌曲）走前台节流通道，不排在曲库网格的批量请求后面
+- `refresh_song_cover(song_id)` - 手动重新匹配（歌曲右键菜单「在线匹配封面/专辑」）：跳过缓存与负缓存，在线优先、内嵌兜底（与 `refresh_lyrics` 同策略），覆盖现有封面并补专辑名；返回 `{found, album}`
+- 负缓存标记内容为写入时间（Unix 秒），`NEGATIVE_CACHE_TTL_SECS = 7 天`后过期重查；**旧版空内容标记视为已过期**，存量 `.none` 下次访问自动走在线。网络错误/熔断不写标记
+- 并发：`SONG_LOCKS` 每歌曲一把 `tokio::sync::Mutex`，多窗口同时请求同一首歌只触发一次在线查询，其余等锁后命中缓存
+- 专辑回写 `fill_album`：在线命中专辑名且 `songs.album` 仍是占位值（`''` / `Unknown Album`）时 `UPDATE`，成功广播 `song:metadata_updated {songId, album}`；有封面但专辑是占位值的歌，`Local::Hit` 分支会 `spawn` `fill_album_online` 后台只查专辑名（`want_cover=false`，不下载封面），结果写 `{song_id}.album.none` 负缓存
+- 在线封面写入后：作废 `ACCENT_CACHE` 主色记忆并广播 `cover:updated`（payload: songId）
+- `get_cover_accent(song_id)` - **封面动态取色（2026-10-22 新增）**：走完整封面管线（含在线）拿 bytes → `image` crate（default-features=false，仅 jpeg/png/webp/bmp/gif/tiff）在 `spawn_blocking` 解码 48×48 缩略图 → 36 色相桶 × 3 明度档直方图（饱和度加权，跳过过暗/过亮像素）→ 桶内 RGB 均值转 HSL 返回 `AccentHsl{h,s,l}`；`static OnceLock<Mutex<HashMap>>` 进程内缓存；无封面/解码失败返回 `Ok(None)`（前端回退六色主题）。明暗钳制在前端完成
+- 设计：本地层级（`local_cover`：缓存/内嵌/负缓存）与在线编排（`resolve_cover_with`，接收假 `lookup` 闭包与副作用回调）都不依赖 Tauri，可离线单测；`resolve_cover` 是接 DB/AppHandle 的薄包装
 
 设计：核心逻辑为接收 `&Path`/`&Connection` 的纯函数，命令层薄包装 State/AppHandle；测试用手构造的最小 FLAC（fLaC 魔数 + STREAMINFO + PICTURE 块）夹具，无外部资源依赖。
 
@@ -347,6 +353,35 @@ macOS CoreAudio 通过 CPAL 暴露设备时存在两个已知问题：
 - **`Err(AppError::OperationFailed)`** — 网络/服务器错误（请求失败、非 2xx、JSON 解析失败），
   调用方**不缓存**，向上传播让用户可重试（修复了旧版 `.ok()?` 吞错导致一次抖动后永久判无歌词）
 
+### online_metadata.rs - 在线元数据（封面 + 专辑名）
+
+**文件位置：** `src-tauri/src/commands/online_metadata.rs`（2026-12-02 新增）
+
+**作用：** 内嵌标签缺封面/专辑时的在线来源，与歌词的「缓存 → 内嵌 → 在线」第三级对应。
+
+**数据源：** iTunes Search API（Apple 官方、免 key）。LRCLIB 响应只有 `albumName`、没有封面字段，不能复用。选型实测（2026-12-01，本机网络 + 28 首缺封面的华语歌）：
+- iTunes `country=tw` / `hk`：真实覆盖 26/28（约 0.4s/次，未被限流）；`country=cn` 对中文歌 **0/28**（大陆店搜索返回空），不可用
+- 网易云非官方 `api/search/get/web`：前 11 次全中，随后**被反爬限流返回空**，且与「真没有」返回形态一样；未采用
+- MusicBrainz + Cover Art Archive：部分命中、大量 503（限速 1 次/秒）、每首 2–3 次请求；未采用
+- Deezer：当前网络连接超时
+
+**匹配（`pick_best`）：**
+- 难点：港台店返回繁体（`陳奕迅` / `戀人心`），与简体标签逐字比不上。`simplify()` = `fast2s` 繁→简 + 小写 + 只留字母数字；`strip_bracketed()` 去括号段（`孤勇者 (《英雄聯盟》主題曲)` → `孤勇者`）
+- 分级（小者优）：`0` 标题含括号完全一致；`1` 去括号一致且候选无版本限定词；`2` 去括号一致但候选带限定词（Live / 副标题 / DJ Version）；`3` 无同名曲目但候选专辑名 = 歌名且艺术家一致（整张专辑 rip 成一个文件，如 37 分钟的《青年晚报》）
+- 接受规则：级别 0 直接接受；级别 1 需艺术家一致**或**时长 ±3s 内（艺术家未知时只看时长）；级别 2 必须时长 ±3s 内（艺术家已知还要一致）——否则《十一年》会被 `十一年(DJ Version)` 抢走；级别 3 必须艺术家一致
+- 同级排序：艺术家一致 → 专辑名与标签一致（标签有专辑时避免挑到精选集封面，如《后来》选《我等你》而非滚石精选）→ 时长最接近 → 搜索原序
+- `split_artists()` 按 `/`、`、`、`,`、`&`、`;`、`feat.`、`ft.`、`x` 拆多艺术家；`Unknown Artist` / 空视为未知
+- 写回专辑名 `album_for_user()`：用户标签自身繁→简后不变（简体或无可转换字符）→ 专辑名转简体；繁体标签保留原文。`strip_release_suffix()` 去掉 iTunes 的 ` - Single` / ` - EP` 后缀
+
+**节流与熔断：**
+- `ONLINE_MIN_GAP = 3.1s`（Apple 文档建议约 20 次/分钟），`PACER: tokio::sync::Mutex<Option<Instant>>` 全局串行，持锁期间执行整个在线步骤（搜索 + 下载）
+- `BACKGROUND_PERMITS: Semaphore(1)`：后台通道（曲库网格批量触发）同时只 1 个在途；前台通道（当前播放歌曲，`priority=true`）不占许可，最多等一个在途步骤
+- `HEALTH`：连续失败 3 次熔断 5 分钟，熔断期间直接返回 `Err`（调用方不缓存）
+
+**返回值语义（与 `fetch_lrclib` 一致）：** `Ok(Some)` 命中 / `Ok(None)` 在线确认无（调用方写负缓存）/ `Err` 网络、服务错误或熔断中（调用方不缓存）。封面下载上限 20MB，`image::load_from_memory` 解码校验（HTML 错误页、截断图不入缓存）；`artworkUrl100` 的 `/100x100bb` 段换成 `/600x600bb` 取 600×600（约 100KB）
+
+**测试：** 归一化 / 分级挑选 / URL / 响应解析有单测（fixture 取自 2026-12-01 真实响应，字段全 `Option` + `wrapperType` 过滤，Apple 增删字段不会整体失败）；`itunes_live_end_to_end` 为默认忽略的联网冒烟（`cargo test itunes_live -- --ignored`）
+
 ### commands/shortcuts.rs - 全局快捷键
 
 **文件位置：** `src-tauri/src/commands/shortcuts.rs`
@@ -471,6 +506,7 @@ pub fn start_progress_thread(state: AudioState, app: AppHandle) {
 - `lib.rs::scan_music_folder()` - 扫描音乐文件夹
 - `audio/engine.rs` - Rodio 读取音频文件
 - `lyrics.rs` - Lofty 读取音频文件内嵌歌词
+- `covers.rs` - Lofty 读取音频文件内嵌封面（`read_properties(false)` 只读元数据区）
 
 **支持格式：** MP3, FLAC, WAV, AAC, OGG, M4A, Opus, WMA
 

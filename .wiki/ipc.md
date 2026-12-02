@@ -84,8 +84,9 @@ const result = await invokeCommand('command_name', { param: value })
 | `clear_lyrics_cache` | composables/useCache.ts | commands/cache.rs | 清空全部歌词缓存（含 source='none' 负缓存），不打断当前播放 |
 | `clear_orphan_lyrics` | composables/useCache.ts | commands/cache.rs | 清理孤儿歌词（song_id 不在 songs 表，删歌曲残留） |
 | `clear_play_history` | composables/useCache.ts | commands/cache.rs | 按时间段清理播放历史（beforeDays：null=全部，正数=保留近 N 天） |
-| `get_song_cover` | composables/useCoverArt.ts | commands/covers.rs | 获取歌曲封面（**raw bytes**：`tauri::ipc::Response` → 前端 ArrayBuffer，空 body = 无封面；后端文件缓存 + Lofty 按需提取 + `.none` 负缓存） |
-| `get_cover_accent` | composables/useTheme.ts（startCoverAccentWatcher） | commands/covers.rs | **封面动态取色（2026-10-22 新增）**：提取封面主色 → `AccentHsl {h,s,l}`；48×48 缩略图 36 色相桶 × 3 明度档饱和度加权直方图；`image` crate 解码在 spawn_blocking；进程内 HashMap 缓存；无封面/失败返回 null（前端回退六色主题） |
+| `get_song_cover` | composables/useCoverArt.ts | commands/covers.rs | 获取歌曲封面（**raw bytes**：`tauri::ipc::Response` → 前端 ArrayBuffer，空 body = 无封面）。管线：后端文件缓存 → `.none` 负缓存（7 天 TTL）→ Lofty 内嵌 → **在线（iTunes）下载写缓存**；`priority`（当前播放歌曲传 true）走前台节流通道。在线命中专辑名回写 `songs.album` 并广播 `song:metadata_updated`；新封面广播 `cover:updated`（2026-12-02） |
+| `refresh_song_cover` | composables/useLibrary.ts（`matchOnlineCover`，歌曲右键菜单） | commands/covers.rs | 手动重新匹配封面/专辑：跳过缓存与负缓存，在线优先、内嵌兜底，覆盖现有封面并补专辑名；返回 `{found, album}`（2026-12-02） |
+| `get_cover_accent` | composables/useTheme.ts（startCoverAccentWatcher） | commands/covers.rs | **封面动态取色（2026-10-22 新增）**：提取封面主色 → `AccentHsl {h,s,l}`；48×48 缩略图 36 色相桶 × 3 明度档饱和度加权直方图；`image` crate 解码在 spawn_blocking；进程内 HashMap 缓存；无封面/失败返回 null（前端回退六色主题）。走完整封面管线（含在线），封面在线晚到时由 `cover:updated` 事件触发重取 |
 | `get_cover_cache_stats` | composables/useCache.ts | commands/covers.rs | 封面缓存统计（文件数/总字节） |
 | `clear_cover_cache` | composables/useCache.ts | commands/covers.rs | 清空封面文件缓存（前端同步作废 blob URL 缓存） |
 | **导入导出** | | | |
@@ -202,6 +203,31 @@ App.vue onMounted
 -> 各窗口的 useLyrics 实例（主窗口 + 桌面歌词）收到后对当前歌曲重读 get_lyrics（命中缓存，无网络）
 ```
 
+### 封面获取流程（2026-12-02 接入在线层）
+
+```
+任意 CoverArt 挂载 / 换歌
+-> getCoverUrl(songId, priority) -> invoke('get_song_cover', {songId, priority})
+-> covers.rs::resolve_cover（持每歌曲异步锁）
+  ├─ 文件缓存 {app_cache_dir}/covers/{song_id}.{ext} 命中 → 返回
+  │    └─ 若 songs.album 仍是占位值 → spawn fill_album_online（只查专辑名，不下载封面）
+  ├─ {song_id}.none 负缓存未过期 → 空 body
+  ├─ Lofty 内嵌 picture → 写缓存 → 返回
+  └─ 在线：online_metadata::lookup_online（全局限速 3.1s/次，连续失败 3 次熔断 5 分钟）
+       ├─ 命中：下载 600×600 → 写缓存 → 广播 cover:updated；专辑名回写 songs.album（仅占位值）→ 广播 song:metadata_updated
+       ├─ 确认无：写 .none（带时间戳，7 天后重查）→ 空 body
+       └─ 网络/熔断错误：不缓存 → 空 body（下次请求重试）
+-> 前端：魔数嗅探 MIME → Blob URL → LRU 50 张
+
+cover:updated（payload: songId）
+-> useCoverArt 作废该歌曲 blob URL + coverTick++ → 已挂载的 CoverArt 重取（同歌更新保留旧图直到新图就绪）
+-> useTheme 封面取色监听：当前歌曲则重取 get_cover_accent
+song:metadata_updated（payload: {songId, album}）
+-> useLibrary 更新 songs[] 与播放队列（专辑浏览视图自动重新归组）
+
+歌曲右键「在线匹配封面/专辑」-> refresh_song_cover -> 后端广播 cover:updated / song:metadata_updated
+```
+
 ### 主题切换流程
 
 ```
@@ -282,6 +308,13 @@ App.vue onMounted（在 startCheck 之后、迷你模式恢复之前）
 | `desktop-lyrics:config-changed` | 主窗口 → 歌词窗口 | `{ key: keyof DesktopLyricsConfig, value: any }` | SettingsView 修改配置后广播，歌词窗口实时响应 |
 | `desktop-lyrics:lock-changed` | 双向 | `boolean` | 锁定状态同步（任一窗口切换时广播） |
 | `lyrics:refreshed` | 主窗口 → 全部窗口 | `{ songId: string }` | `refresh_lyrics` 完成后广播；`useLyrics` 在主窗口和桌面歌词窗口各有一个实例，收到且 songId 为当前歌曲时重读缓存（2026-12-01） |
+
+### 封面 / 元数据事件（Rust → 全部窗口，2026-12-02）
+
+| 事件 | Payload | 说明 |
+|------|---------|------|
+| `cover:updated` | `string`（songId） | 在线封面写入缓存后广播（自动匹配成功 / 手动重新匹配）。`useCoverArt` 收到后作废该歌曲 blob URL 并 `coverTick++`，已挂载的 `CoverArt` 据此重取；`useTheme` 的封面取色监听对当前歌曲重取主色 |
+| `song:metadata_updated` | `{ songId: string, album: string }` | 在线专辑名回写 `songs.album` 成功后广播。`useLibrary` 更新曲库状态与播放队列（专辑浏览视图按 album 分组，自动重新归组） |
 
 ### 复用的既有事件
 

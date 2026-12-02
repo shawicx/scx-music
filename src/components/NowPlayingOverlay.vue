@@ -126,7 +126,7 @@ const repeatLabel = computed(() =>
     <!-- 主体：左封面 / 右信息 + 歌词 -->
     <div class="np-body">
       <div class="cover-column">
-        <CoverArt :song-id="currentSong?.id" class="np-cover" />
+        <CoverArt :song-id="currentSong?.id" priority class="np-cover" />
       </div>
       <div class="lyrics-column">
         <div class="np-eyebrow">{{ currentSong ? `${t('library.album')} · ${currentSong.album}` : '' }}</div>

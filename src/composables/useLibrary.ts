@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { listen } from '@tauri-apps/api/event'
 import { getGradientForIndex } from '../constants/gradients'
 import type { Song, Playlist, ViewMode, DisplayMode, SortBy, SortOrder } from '../types'
 import { invokeCommand } from '../utils/errorHandler'
@@ -6,6 +7,7 @@ import { useToast } from './useToast'
 import { useDebounceSearch } from './useDebounceSearch'
 import { useOptimizedSort } from './useOptimizedSort'
 import { usePlayerStore } from '../stores/player'
+import { refreshSongCover } from './useCoverArt'
 import i18n from '../i18n'
 
 const songs = ref<Song[]>([])
@@ -22,6 +24,25 @@ const ready = ref(false)
 
 const { showSuccess, showError } = useToast()
 const t = i18n.global.t
+
+let metadataListenerSetup = false
+
+/**
+ * 后端在线补全专辑名后广播 `song:metadata_updated`（payload: { songId, album }），
+ * 同步到曲库状态与播放队列（专辑浏览视图按 album 分组，会自动重新归组）。幂等注册。
+ */
+function setupMetadataListener() {
+  if (metadataListenerSetup) return
+  metadataListenerSetup = true
+  void listen<{ songId: string; album: string }>('song:metadata_updated', (e) => {
+    const { songId, album } = e.payload
+    const song = songs.value.find((s) => s.id === songId)
+    if (!song || song.album === album) return
+    const updated = { ...song, album }
+    songs.value = songs.value.map((s) => (s.id === songId ? updated : s))
+    usePlayerStore().updateSongInQueue(updated)
+  }).catch((err) => console.error('[useLibrary] listen song:metadata_updated failed:', err))
+}
 
 async function loadFromDb() {
   try {
@@ -125,6 +146,8 @@ const activePlaylist = computed(() =>
 )
 
 export function useLibrary() {
+  setupMetadataListener()
+
   function setActivePlaylist(id: string) {
     activePlaylistId.value = id
     searchQuery.value = ''
@@ -259,6 +282,23 @@ export function useLibrary() {
     }
   }
 
+  /** 在线重新匹配封面与专辑（歌曲右键菜单）。专辑回写经 `song:metadata_updated` 同步到曲库。 */
+  async function matchOnlineCover(songId: string) {
+    try {
+      const result = await refreshSongCover(songId)
+      if (!result.found) {
+        showError(t('toast.coverNotFound'))
+      } else if (result.album) {
+        showSuccess(t('toast.coverMatchedWithAlbum', { album: result.album }))
+      } else {
+        showSuccess(t('toast.coverMatched'))
+      }
+    } catch (error) {
+      showError(t('toast.coverMatchFailed'))
+      throw error
+    }
+  }
+
   async function importToPlaylist(playlistId: string) {
     try {
       const { open } = await import('@tauri-apps/plugin-dialog')
@@ -361,6 +401,7 @@ export function useLibrary() {
     addSongToPlaylist,
     removeSongFromPlaylist,
     renameSong,
+    matchOnlineCover,
     clearPlaylist,
     importToPlaylist,
     playSong,

@@ -19,9 +19,17 @@ pub fn get_all_songs(db: tauri::State<'_, Db>) -> AppResult<Vec<Song>> {
 #[tauri::command]
 pub fn upsert_songs(db: tauri::State<'_, Db>, songs: Vec<Song>) -> AppResult<Vec<String>> {
     let conn = crate::audio::lock_or_recover(&db.0);
+    upsert_songs_inner(&conn, &songs)
+}
+
+/// 批量插入/更新歌曲，返回每首在库中的最终 id。
+///
+/// 专辑列：导入时文件没有专辑标签会带上 `Unknown Album` 占位值，此时**保留库里现有的
+/// 专辑名**——在线匹配回写的专辑（`covers.rs::fill_album`）不能被重新导入冲掉。
+fn upsert_songs_inner(conn: &rusqlite::Connection, songs: &[Song]) -> AppResult<Vec<String>> {
     let tx = conn.unchecked_transaction()?;
     let mut ids = Vec::with_capacity(songs.len());
-    for s in &songs {
+    for s in songs {
         // RETURNING id：单条 upsert 同时取回最终 id（冲突时是旧行的 id，否则是新插入的 id），
         // 消除原 N 次 SELECT id WHERE file_path=? 回查（N+1 → N）。
         // 要求 SQLite ≥ 3.35（rusqlite 0.31 bundled 捆绑 3.45，满足）。
@@ -31,7 +39,7 @@ pub fn upsert_songs(db: tauri::State<'_, Db>, songs: Vec<Song>) -> AppResult<Vec
              ON CONFLICT(file_path) DO UPDATE SET
                title = excluded.title,
                artist = excluded.artist,
-               album = excluded.album,
+               album = CASE WHEN excluded.album IN ('', 'Unknown Album') THEN songs.album ELSE excluded.album END,
                duration = excluded.duration,
                duration_secs = excluded.duration_secs,
                quality = excluded.quality,
@@ -186,4 +194,53 @@ fn sanitize_filename(name: &str) -> String {
             _ => c,
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn song(path: &str, album: &str) -> Song {
+        Song {
+            id: path.into(),
+            title: "t".into(),
+            artist: "a".into(),
+            album: album.into(),
+            duration: "0:00".into(),
+            duration_secs: 0.0,
+            quality: "FLAC".into(),
+            file_path: path.into(),
+            art_gradient: String::new(),
+            genre: String::new(),
+            file_size: 0,
+        }
+    }
+
+    fn album_of(conn: &rusqlite::Connection, path: &str) -> String {
+        conn.query_row("SELECT album FROM songs WHERE file_path = ?1", params![path], |r| r.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn upsert_keeps_online_album_when_tags_still_lack_one() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::migrations::run_migrations(&conn).unwrap();
+
+        upsert_songs_inner(&conn, &[song("/a.flac", "Unknown Album")]).unwrap();
+        // 在线匹配回写专辑（covers.rs::fill_album）
+        conn.execute("UPDATE songs SET album = '自定义' WHERE file_path = '/a.flac'", [])
+            .unwrap();
+
+        // 重新导入：文件标签仍无专辑 → 保留在线回写的专辑名
+        upsert_songs_inner(&conn, &[song("/a.flac", "Unknown Album")]).unwrap();
+        assert_eq!(album_of(&conn, "/a.flac"), "自定义");
+
+        // 文件后来补上了专辑标签 → 以文件为准
+        upsert_songs_inner(&conn, &[song("/a.flac", "自定义 II")]).unwrap();
+        assert_eq!(album_of(&conn, "/a.flac"), "自定义 II");
+
+        // 新歌首次插入不受影响（占位值照常写入）
+        upsert_songs_inner(&conn, &[song("/b.flac", "Unknown Album")]).unwrap();
+        assert_eq!(album_of(&conn, "/b.flac"), "Unknown Album");
+    }
 }

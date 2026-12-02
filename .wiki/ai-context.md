@@ -46,6 +46,8 @@ src-tauri/src/analyzer.rs         # FFT 频谱分析器
 src-tauri/src/error.rs            # 统一 AppError 枚举
 src-tauri/src/commands/bootstrap.rs  # 启动批量加载
 src-tauri/src/commands/lyrics.rs  # 歌词获取 (缓存→内嵌→LRCLIB)
+src-tauri/src/commands/online_metadata.rs  # 在线封面/专辑（iTunes Search，繁简归一化匹配、限速熔断）
+src-tauri/src/commands/covers.rs   # 封面管线（文件缓存→内嵌→在线；专辑回写 songs.album）
 src-tauri/src/commands/songs.rs   # 歌曲数据操作
 src-tauri/src/commands/playlists.rs  # 播放列表操作
 src-tauri/src/commands/settings.rs   # 设置管理
@@ -99,6 +101,16 @@ UI -> useLibraryStore.importToPlaylist()
 无歌词态「重新搜索歌词」-> refresh_lyrics -> emit('lyrics:refreshed') -> 各窗口 useLyrics 重读缓存
 ```
 
+### 获取封面 / 补专辑（2026-12-02）
+```
+CoverArt 挂载 -> getCoverUrl(songId, priority) -> invoke('get_song_cover', {songId, priority})
+-> covers.rs: 文件缓存 → .none 负缓存（7 天 TTL，旧版空标记视为过期）→ Lofty 内嵌 → 在线 iTunes（限速 3.1s/次、熔断）
+   命中：写缓存 + emit('cover:updated')；专辑名仅补占位值 Unknown Album → emit('song:metadata_updated')
+   确认无：写 .none（带时间戳）；网络错误：不缓存
+-> useCoverArt 收 cover:updated 作废 blob URL 重取；useLibrary 收 song:metadata_updated 更新曲库与队列
+歌曲右键「在线匹配封面/专辑」-> refresh_song_cover（在线优先、内嵌兜底）
+```
+
 ## 模块职责
 
 | 模块 | 职责 | 关键点 |
@@ -111,6 +123,7 @@ UI -> useLibraryStore.importToPlaylist()
 | analyzer.rs | 频谱分析（后端保留，前端展示 2026-09-19 移除待重设计） | 1024 点 FFT→对数分箱 64 bins→f32 dB 归一化、60fps 推送。Channel<T> 点对点，channel 销毁即停推 |
 | bootstrap.rs | 启动加载 | 单次 IPC 全量数据 |
 | lyrics.rs | 歌词后端 | 缓存→内嵌→LRCLIB 三级获取 |
+| covers.rs + online_metadata.rs | 封面后端 | 文件缓存→内嵌→iTunes 三级；港台店繁体结果经 fast2s 转简体后匹配/回写专辑名 |
 | db/ | 数据库 | SQLite WAL、迁移管理 (INIT_SCHEMA + V6) |
 | useSleepTimer | 睡眠定时器 | 倒计时到点调 `player_stop` 完全停止，末 30s 音量线性渐弱；**不持久化**（2026-07-01） |
 | cache.rs | 缓存清理 | 歌词缓存/孤儿歌词/播放历史的统计与清理命令（2026-06-30） |
@@ -139,6 +152,7 @@ UI -> useLibraryStore.importToPlaylist()
 - 数据库迁移要谨慎
 - 文件路径变化需要更新数据库
 - LRCLIB API 不可用时的降级处理
+- iTunes Search API 限流/改 schema（在线封面）：限速 + 熔断 + 负缓存；`country=cn` 对中文歌返回空，必须用 `tw`
 - Pinia Store 事件监听器生命周期管理
 
 ### 开发规范
