@@ -52,10 +52,12 @@ jobs:
           TAG_NAME: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
         run: |
+          # --arg 原样透传多行文本；此前 --argjson + fromjson 会把 markdown 二次
+          # 当 JSON 解析而报 Invalid numeric literal
           jq -n --arg tag "$TAG_NAME" \
                 --arg name "SCX Music $TAG_NAME" \
-                --argjson body "$(jq -Rs . <<< "$NOTES")" \
-                '{tag_name: $tag, name: $name, body: ($body | fromjson), draft: true}' > /tmp/release-payload.json
+                --arg body "$NOTES" \
+                '{tag_name: $tag, name: $name, body: $body, draft: true}' > /tmp/release-payload.json
           release_id=$(gh api --method POST "repos/$REPO/releases" \
                 --input /tmp/release-payload.json \
                 --jq '.id') || release_id=''
