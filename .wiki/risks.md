@@ -66,6 +66,22 @@
 
 **防回归：** 未来给子窗口加 `WebviewWindow.getByLabel(label)` / `getAll()` / `getCurrentWindow()` 之外的跨窗口操作时，确认该窗口的 capability 含 `allow-get-all-windows`（或改用 Rust 侧 `app.emit_to` + 事件驱动，避免前端跨窗口句柄操作）。
 
+## CSP 风险（仅打包版强制执行，2026-12-13）
+
+**当前状态：** `tauri.conf.json` → `app.security.csp`。打包版页面经 Tauri 自定义协议（`tauri://`）下发，CSP 作为 HTML 的响应头生效；`tauri dev` 时页面由 Vite dev server 直接提供、不经该协议，**没有任何 CSP 头** —— 所以 CSP 问题只在打包版暴露，dev 一切正常不能说明 CSP 没问题。Tauri 只自动给 `script-src` / `style-src` 补 nonce 和 hash，其余放行项（`connect-src` 的 IPC 协议、`img-src` 的 `blob:`）都要自己写。
+
+> **⚠️ 踩坑记录（2026-12-13 修复，v0.0.9）：** 同一根因（CSP 只在打包版生效）引发两个 bug，表现都是「封面空白」。
+>
+> **1. 所有封面空白 —— `img-src` 缺 `blob:`。** 封面走 Blob URL（`useCoverArt.ts`），WebKit 不把 `blob:` 算作 `'self'`，`<img>` 被拦、`@load` 不触发、`opacity` 停在 0。封面功能在上个发版之后才引入，v0.0.9 是第一个带封面的发版，所以到发版才暴露。
+>
+> **2. 无封面的歌也是空白方框、不显示占位图标 —— `connect-src` 没放行 IPC 协议。** Tauri 的 IPC 首选 `fetch('ipc://localhost/<cmd>')`（Windows 为 `http://ipc.localhost`）；被 CSP 拦掉后 Tauri **静默回退**到 postMessage 通道。回退通道里 raw 响应（`tauri::ipc::Response`）不是 `ArrayBuffer` 而是数字数组，空 body 是 `[]`：`[].byteLength` 为 `undefined`，原先的 `!buf || buf.byteLength === 0` 判空失效 → 给空 Blob 建了 URL → `<img>` 加载失败。副作用：回退通道下封面字节被序列化成 JSON 数组再 `eval`，体积约 4 倍。单测 mock 的是 `ArrayBuffer(0)`，所以测不出来。
+>
+> **识别特征：** `CoverArt` 的空白方框 = `coverUrl` 非空（占位图标已撤）但图画不出来；带底色 + 音符图标才是占位态（加载中 / 无封面）。后端封面缓存目录（`app_cache_dir()/covers`）里有文件、界面却空白 → 问题 1；只有无封面的歌空白、有封面的正常 → 问题 2。
+>
+> **修复：** `img-src` 增加 `blob:`；`connect-src` 按 Tauri 文档写法增加 `ipc: http://ipc.localhost`，打包版回到与 dev 相同的 IPC 通道；`useCoverArt` 先把响应统一成 `Uint8Array` 再判空，两种形态都正确（回退通道仍可能出现，前端不能假定 `ArrayBuffer`）。
+
+**防回归：** 前端新增图片来源（`blob:`、外链域名）或新的 `fetch`/WebSocket 目标域名时，必须同步放行对应 CSP 指令（`img-src` / `connect-src`），**不要删掉 `blob:` 和 `ipc: http://ipc.localhost`**；消费 raw IPC 响应的代码要兼容 `ArrayBuffer` 与数字数组两种形态。改动 CSP 或 IPC 后用**打包产物**验证，dev 模式验证不了 CSP。
+
 ## P0 加固（2026-06-20）
 
 本次加固修复了全量代码审查发现的 8 个 P0 级问题。详细 spec/plan 见 `superpowers/specs|plans/2026-06-20-p0-hardening-*.md`。

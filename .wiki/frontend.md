@@ -16,7 +16,7 @@
 - **StatsView.vue** - 听歌统计（双 Tab：`统计`=概览+最爱歌曲/歌手+流派环形+播放趋势+热力图（accent 单色阶梯）；`报告`=基于自然周期的听歌总结；tab/范围切换用 SegControl）
 - **NowPlayingOverlay.vue** - 正在播放沉浸层（全屏：封面 blur(64px) 背景 + accent 径向 tint；左大封面/右 eyebrow+衬线大标题+歌词；底部玻璃控制面板（白色 44px 播放键）；EQ 快捷面板与歌词偏移步进条保留；GSAP usePlayerExpand 进出场）。歌词列必须 `height: 100%` 有界（np-body → lyrics-column → lyrics-container → lyrics-display 滚动链），否则列高被内容撑开、歌词平铺沉到控制面板下方
 - **LyricsDisplay.vue** - 歌词显示组件（LRC 解析、同步滚动、点击跳转；14.5px 行 + 20px 衬线当前行，颜色走 `--np-fg*` 变量适配沉浸层明暗）。无歌词态：「暂无歌词」+ 玻璃胶囊「重新搜索歌词」按钮（`canRefresh` 为真才显示，`isRefreshing` 时禁用、图标旋转、文案切「搜索中…」；点击 emit `refresh`；明暗两套配方同 `.np-glass-btn`，2026-12-01）
-- **player/CoverArt.vue** - 封面组件（songId → useCoverArt blob URL；无封面回退 accent 16% 着色底；尺寸由父级 CSS 控制）。`priority` prop（PlayerBar / NowPlayingOverlay / MiniPlayer 传 true）：后端在线匹配走前台节流通道。watch `[songId, coverTick]`：换歌先清空；同歌封面被后端更新（在线匹配晚到 / 手动重新匹配）时保留旧图直到新 URL 就绪（2026-12-02）
+- **player/CoverArt.vue** - 封面组件（songId → useCoverArt blob URL；无封面回退 accent 16% 着色底；尺寸由父级 CSS 控制）。`priority` prop（PlayerBar / NowPlayingOverlay / MiniPlayer 传 true）：后端在线匹配走前台节流通道。watch `[songId, coverTick]`：换歌先清空；同歌封面被后端更新（在线匹配晚到 / 手动重新匹配）时保留旧图直到新 URL 就绪（2026-12-02）。依赖 CSP `img-src` 放行 `blob:`，否则打包版显示空白方框（2026-12-13 修复）
 - **common/AppSlider.vue** - 自定义滑杆（3px track、hover 增粗、thumb 悬停浮现、pointer capture、键盘可达；`line`/`mini` 变体；进度/音量/迷你顶部进度线共用；项目自绘，不走 UI 组件库）
 - **common/SegControl.vue** - 分段控件（曲库浏览方式/显示方式/统计 tab/时间范围等共用）
 
@@ -287,7 +287,7 @@ SettingsView.vue 是容器（tab 切换），6 个 tab 各委托一个子组件�
 - **composables/useListeningStats.ts** - 统计 Tab 仪表盘聚合加载（`stats_dashboard` 单次 IPC 替代 6 个命令，2026-06-26；stores/stats.ts 薄封装）
 - **composables/useCache.ts** - 缓存清理（歌词缓存/播放历史/封面缓存统计与清理 IPC 封装，2026-06-30；封面清理会同步 `evictCoverUrlCache()` 作废前端 blob URL；入口在设置 → 数据管理）
 - **composables/useDraggableProgress.ts** - 进度条拖拽逻辑（PlayerBar 与 MiniPlayer 共用）：`progressModel` 值变实时 seek；`isDragging` 控制拖拽中显示本地进度对应时间，否则显示真实 progress
-- **composables/useCoverArt.ts** - 封面加载（2026-08-27 新增）：`getCoverUrl(songId)` IPC raw bytes → 魔数嗅探 MIME → Blob URL；模块级 Map + LRU（50 张，淘汰 revoke）+ 同 songId inflight 去重；失败/无封面静默返回 null；`evictCoverUrlCache()` 供清理后作废。单测覆盖（7 测试）。**2026-12-02 在线补全**：`getCoverUrl(songId, priority)` 把 `priority` 透传后端（后端无内嵌封面时在线匹配 iTunes，首次可能等几秒，结果进后端文件缓存）；幂等监听 `cover:updated`（`COVER_UPDATED_EVENT`，payload songId）→ 作废该歌曲 blob URL + `coverTick++`；`refreshSongCover(songId)` → `refresh_song_cover`，返回 `{found, album}`。单测 10 个
+- **composables/useCoverArt.ts** - 封面加载（2026-08-27 新增）：`getCoverUrl(songId)` IPC raw bytes → 魔数嗅探 MIME → Blob URL；模块级 Map + LRU（50 张，淘汰 revoke）+ 同 songId inflight 去重；失败/无封面静默返回 null；`evictCoverUrlCache()` 供清理后作废。单测覆盖（7 测试）。**2026-12-02 在线补全**：`getCoverUrl(songId, priority)` 把 `priority` 透传后端（后端无内嵌封面时在线匹配 iTunes，首次可能等几秒，结果进后端文件缓存）；幂等监听 `cover:updated`（`COVER_UPDATED_EVENT`，payload songId）→ 作废该歌曲 blob URL + `coverTick++`；`refreshSongCover(songId)` → `refresh_song_cover`，返回 `{found, album}`。**2026-12-13 响应形态加固**：raw 响应随 IPC 通道不同——自定义协议通道给 `ArrayBuffer`，postMessage 回退通道（CSP 未放行 `ipc:` 时）给数字数组、空 body 为 `[]`——先统一成 `Uint8Array` 再判空；此前直接比 `byteLength`，回退通道下无封面的歌会生成空 Blob URL 而显示空白方框。单测 12 个
 
 > **Composable 单例模式（2026-06-20 加固）：** `useMiniPlayer` / `useDesktopLyrics` / `usePlayer` 都采用模块级状态 + 幂等 init guard（`stateSyncDone` / `listenersSetup`），避免主窗口多个组件（App.vue / PlayerBar / SettingsView / useGlobalShortcuts 间接）重复注册 Tauri 事件监听器导致的累积泄漏。模块级监听器不通过 `onUnmounted` 清理，依赖 webview 销毁时 Tauri 运行时自动回收。`useLyrics` 因接受 `currentSong` ref 参数不能完全单例化，改用 `_listenPromise` 追踪 listen 的 promise，`onUnmounted` 改为 async 先 await promise 再 unlisten。详见 `.wiki/risks.md` 的「监听器累积泄漏」章节。
 

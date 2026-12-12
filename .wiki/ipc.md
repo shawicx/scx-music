@@ -217,7 +217,8 @@ App.vue onMounted
        ├─ 命中：下载 600×600 → 写缓存 → 广播 cover:updated；专辑名回写 songs.album（仅占位值）→ 广播 song:metadata_updated
        ├─ 确认无：写 .none（带时间戳，7 天后重查）→ 空 body
        └─ 网络/熔断错误：不缓存 → 空 body（下次请求重试）
--> 前端：魔数嗅探 MIME → Blob URL → LRU 50 张
+-> 前端：统一成 Uint8Array 并判空（空 body → null，显示占位）→ 魔数嗅探 MIME → Blob URL → LRU 50 张
+     （响应形态随 IPC 通道不同：ArrayBuffer 或数字数组 `[]`，2026-12-13；详见 risks.md「CSP 风险」）
 
 cover:updated（payload: songId）
 -> useCoverArt 作废该歌曲 blob URL + coverTick++ → 已挂载的 CoverArt 重取（同歌更新保留旧图直到新图就绪）

@@ -77,7 +77,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://lrclib.net https://github.com https://github.com; img-src 'self' data: asset: https://asset.localhost"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://lrclib.net https://github.com https://github.com; img-src 'self' blob: data: asset: https://asset.localhost"
     }
   },
   "bundle": {

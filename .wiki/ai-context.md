@@ -153,6 +153,7 @@ CoverArt 挂载 -> getCoverUrl(songId, priority) -> invoke('get_song_cover', {so
 - 文件路径变化需要更新数据库
 - LRCLIB API 不可用时的降级处理
 - iTunes Search API 限流/改 schema（在线封面）：限速 + 熔断 + 负缓存；`country=cn` 对中文歌返回空，必须用 `tw`
+- CSP 仅打包版强制执行（dev 由 Vite 提供页面、无 CSP 头）：`img-src` 需放行封面的 `blob:`，`connect-src` 需放行 IPC 的 `ipc: http://ipc.localhost`，否则封面全部空白 / 无封面的歌不显示占位图标（2026-12-13 修复 v0.0.9，详见 risks.md「CSP 风险」）
 - Pinia Store 事件监听器生命周期管理
 
 ### 开发规范

@@ -84,9 +84,13 @@ export function getCoverUrl(songId: string, priority = false): Promise<string | 
 
   const task = (async () => {
     try {
-      const buf = await invokeCommand<ArrayBuffer>('get_song_cover', { songId, priority })
-      if (!buf || buf.byteLength === 0) return null
+      // raw 响应的形态取决于 IPC 通道：自定义协议通道给 ArrayBuffer；postMessage 回退通道
+      // （CSP 未放行 ipc: 时会走它）给数字数组——空 body 是 `[]`，没有 byteLength，不能直接比。
+      // 先统一成 Uint8Array 再判空
+      const buf = await invokeCommand<ArrayBuffer | number[]>('get_song_cover', { songId, priority })
+      if (!buf) return null
       const bytes = new Uint8Array(buf)
+      if (bytes.byteLength === 0) return null
       const blob = new Blob([bytes], { type: sniffImageMime(bytes) })
       const url = URL.createObjectURL(blob)
       urlCache.set(songId, url)

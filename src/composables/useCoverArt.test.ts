@@ -53,6 +53,18 @@ describe('getCoverUrl', () => {
     await expect(getCoverUrl('s1')).resolves.toBeNull()
   })
 
+  it('数字数组形态（postMessage 回退通道）：空数组返回 null', async () => {
+    // 该通道的 raw 响应是数字数组，没有 byteLength，空 body 是 `[]`
+    invokeCommandMock.mockResolvedValue([])
+    await expect(getCoverUrl('s1')).resolves.toBeNull()
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('数字数组形态：非空数组返回 blob URL', async () => {
+    invokeCommandMock.mockResolvedValue(Array.from(PNG_BYTES))
+    await expect(getCoverUrl('s1')).resolves.toBe('blob:mock-1')
+  })
+
   it('非空 body 返回 blob URL 并缓存', async () => {
     invokeCommandMock.mockResolvedValue(PNG_BYTES.buffer)
     const url1 = await getCoverUrl('s1')
