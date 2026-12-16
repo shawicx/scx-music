@@ -1,4 +1,5 @@
 mod analyzer;
+mod app_lifecycle;
 mod audio;
 mod commands;
 mod db;
@@ -193,11 +194,18 @@ fn extract_metadata(path: &Path) -> (Option<String>, Option<String>, Option<Stri
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // 由重启拉起的实例要等上一实例退干净，必须早于 Builder（含单实例插件初始化）
+    app_lifecycle::wait_for_relaunch_handoff();
+
     tauri::Builder::default()
+        // 单实例必须最先注册：第二个实例在插件 setup 阶段通知首实例后立即退出，
+        // 后面的插件 / 窗口 / setup 都不应执行。再次点击快捷方式 = 唤回已运行的窗口。
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            app_lifecycle::reveal_player(app);
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -261,6 +269,9 @@ pub fn run() {
                 make_nswindow_transparent(&win);
                 apply_main_window_vibrancy(&win);
             }
+
+            // Windows 托盘：主窗口关闭后隐藏到后台，托盘是这期间唯一的常驻入口（显示 / 退出）
+            app_lifecycle::setup_tray(app)?;
 
             Ok(())
         })
@@ -329,6 +340,7 @@ pub fn run() {
             commands::shortcuts::shortcuts_is_registered,
             commands::shortcuts::shortcuts_register_all,
             commands::window::app_toggle_main_window,
+            commands::window::app_relaunch,
             commands::cache::get_lyrics_cache_stats,
             commands::cache::get_play_history_stats,
             commands::cache::clear_lyrics_cache,
@@ -342,8 +354,10 @@ pub fn run() {
             commands::autostart::app_get_autostart,
             commands::autostart::app_set_autostart,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        // 关闭按钮拦截（隐藏而非销毁）与 macOS Dock 重新打开都在这里处理
+        .run(app_lifecycle::on_run_event);
 }
 
 /// 应用启动时从 settings 表读取快捷键绑定，批量注册 enabled 的项

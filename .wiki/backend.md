@@ -141,7 +141,8 @@
 - `shortcuts_register_all` - 批量注册（`bindings: Vec<(String, String)>`，启动场景）
 
 **commands/window.rs** - 窗口可见性管理
-- `app_toggle_main_window` - 切换主窗口可见性（hide ↔ show + set_focus）；仅操作 main 窗口，不影响 mini-player / desktop-lyrics
+- `app_toggle_main_window` - 切换主窗口可见性（hide ↔ 唤到前台）；仅操作 main 窗口，不影响 mini-player / desktop-lyrics
+- `app_relaunch` - 重启应用（更新安装后）：先持有重启交接锁再拉起新实例并退出（见 app_lifecycle.rs）
 
 **commands/autostart.rs** - 开机自启
 - `app_get_autostart` - 查询 OS 启动项真实状态（**不读 settings 表**，避免与系统脱节）
@@ -198,11 +199,12 @@
 
 ## 自动更新
 
-**依赖：** `tauri-plugin-updater`, `tauri-plugin-process`
+**依赖：** `tauri-plugin-updater`（安装后的重启走自带命令 `app_relaunch`；`tauri-plugin-process` 已于 2026-12-16 移除）
 
 **插件注册（lib.rs）：**
 - `tauri_plugin_updater::Builder::new().build()` — 更新检查与下载
-- `tauri_plugin_process::init()` — 提供重启功能（`relaunch()`）
+
+**重启（2026-12-16 改造）：** 前端 `useAutoUpdate.restart()` 调 `invoke('app_relaunch')` → `app_lifecycle::relaunch`。不再用插件 `relaunch()`——它先启动新进程再退出，新实例会被单实例插件当成第二次启动而自行退出；交接做法见 [app_lifecycle.rs](#app_lifecyclers---应用生命周期)。
 
 **配置（tauri.conf.json）：**
 - `bundle.createUpdaterArtifacts: true` — 构建时生成更新签名产物
@@ -224,7 +226,7 @@ Tauri v2 ACL 权限系统，按**发起调用的窗口**（不是目标窗口）
 
 | 文件 | 授权窗口 | 关键权限 | 说明 |
 |------|---------|---------|------|
-| `default.json` | `main` | `core:default` + 4 个插件 default + 7 个 window allow-* | 主窗口，权限最全（含 `core:default` 隐含的 `allow-get-all-windows`） |
+| `default.json` | `main` | `core:default` + 3 个插件 default + 7 个 window allow-* | 主窗口，权限最全（含 `core:default` 隐含的 `allow-get-all-windows`） |
 | `shortcuts.json` | `main` | 3 个 global-shortcut 权限 | 全局快捷键（注册/注销/查询） |
 | `desktop-lyrics.json` | `desktop-lyrics` | webview/app/event + 12 个 window allow-*（**含 `allow-get-all-windows`**） | 桌面歌词窗口，需操作 `desktop-lyrics-lock` 锁窗口 |
 | `mini-player.json` | `mini-player` | webview/app/event + 13 个 window allow-*（**含 `allow-get-all-windows`**） | 迷你播放器，需操作 `main` 窗口（exit 时 show+focus） |
@@ -404,10 +406,31 @@ macOS CoreAudio 通过 CPAL 暴露设备时存在两个已知问题：
 
 **文件位置：** `src-tauri/src/commands/window.rs`
 
-**作用：** 提供主窗口可见性切换命令，供「显示/隐藏主窗口」全局快捷键调用。
+**作用：** 提供主窗口可见性切换与应用重启命令。
 
 **命令：**
-- `app_toggle_main_window` — 切换主窗口可见性（hide ↔ show + set_focus）；仅操作 `main` 窗口，不影响 `mini-player` / `desktop-lyrics`
+- `app_toggle_main_window` — 切换主窗口可见性（hide ↔ `app_lifecycle::reveal` 唤到前台）；仅操作 `main` 窗口，不影响 `mini-player` / `desktop-lyrics`
+- `app_relaunch`（async）— 重启应用（更新安装后由前端调用）。新实例拉起后本进程随即退出，正常不返回；拉起失败返回 `OperationFailed` 且进程保留。必须 async：同步命令跑在主线程，而重启要等事件循环退出
+
+### app_lifecycle.rs - 应用生命周期
+
+**文件位置：** `src-tauri/src/app_lifecycle/mod.rs`（Windows 托盘在 `app_lifecycle/tray.rs`，仅 Windows 编译）
+
+**作用：** 窗口关闭拦截、唤回窗口、单实例回调、重启交接、Windows 托盘。设计背景见 [architecture.md#关闭按钮与后台驻留](architecture.md#关闭按钮与后台驻留2026-12-16)。
+
+**公开函数：**
+- `wait_for_relaunch_handoff()` — `run()` 的第一行。环境变量 `SCX_MUSIC_RELAUNCH_LOCK` 存在时，轮询等该文件的独占锁可获取（持有者 = 上一实例，已退出），上限 10s；随后移除环境变量。必须早于 Builder：单实例插件一初始化，发现「已有实例」就会让本进程退出
+- `on_run_event(app, event)` — `App::run` 回调。`CloseRequested`：`main` → `prevent_close` + `hide`；`mini-player` → `prevent_close` + `emit_to("mini-player:close-requested")`。macOS `RunEvent::Reopen { has_visible_windows: false }` → `reveal_player`
+- `reveal(window)` — `unminimize → show → set_focus`
+- `reveal_player(app)` — mini 可见则唤出 mini，否则唤出 main
+- `relaunch(app)` — 持交接锁 → `Command::new(current_binary).env(锁路径)` 拉起新实例 → `app.exit(0)`；另起看门狗线程 3s 后强退兜底
+- `setup_tray(app)` / `refresh_tray_locale(app)` — 仅 Windows 有实现，其他平台空实现（保持调用点跨平台）；`commands::settings::set_setting` 写入 `language` 时调用后者
+
+**注意事项：**
+- 单实例插件必须最先 `.plugin()` 注册：第二个实例在插件 setup 阶段 `process::exit(0)`，后面的插件 / 窗口 / setup 都不会执行
+- 文件锁语义靠 OS：`File::try_lock` 在持有进程退出时自动释放，是「上一实例已退出」的唯一判据；`RELAUNCH_LOCK` 放进 static 就是为了持有到进程结束
+- `set_setting` 里先 `drop(conn)` 再刷新托盘：刷新会重新读库，同线程二次加 `Db` 锁会死锁
+- macOS 上做不了 Windows 目标的整链 `cargo check`（`ring` 等 crate 的 build script 需要 MSVC 头文件）；`tray.rs` 的 API 跨平台同一套签名，可临时放宽 cfg 到 macOS 编译验证
 
 ### bootstrap.rs - 启动数据聚合
 

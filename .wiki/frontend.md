@@ -276,7 +276,7 @@ SettingsView.vue 是容器（tab 切换），6 个 tab 各委托一个子组件�
 - **composables/useOptimizedSort.ts** - 排序缓存（中文 locale 支持）
 - **composables/useImportExport.ts** - 导入导出功能（歌单导出 M3U/PLS、音乐库备份恢复、设置迁移）
 - **composables/useAudioDevice.ts** - 音频输出设备管理（封装 player_get_output_devices/current/set 三个 IPC，2026-06-21 D2 抽出，原 SettingsView 内联）
-- **composables/useAutoUpdate.ts** - 自动更新逻辑（启动延迟检查、下载进度跟踪、重启安装）
+- **composables/useAutoUpdate.ts** - 自动更新逻辑（启动延迟检查、下载进度跟踪、重启安装）。重启走 `invoke('app_relaunch')`（2026-12-16 起不再用 `@tauri-apps/plugin-process` 的 `relaunch()`，原因见 [backend.md 自动更新](backend.md#自动更新)）
 - **composables/useLibraryAnalysis.ts** - 曲库分析（loadStats IPC、格式化工具）
 - **composables/useListeningReport.ts** - 报告周期状态管理（见下文）
 - **composables/useMiniPlayer.ts** - 迷你播放器窗口生命周期管理（互斥切换、置顶、位置持久化，见下文）。**模块级单例**：状态提升到模块级 + 幂等 init guard，多次调用只注册一次监听器
@@ -483,7 +483,7 @@ common / sidebar / library / player / lyrics / miniPlayer / settings / playbackM
 
 - `src/main.ts`：检测 `window.location.hash === '#mini-player'`，条件挂载 `MiniPlayerApp.vue`
 - `src/mini-player/MiniPlayerApp.vue`：迷你窗口根组件（无 AppShell/Sidebar/PlayerBar）
-- `src/mini-player/MiniPlayer.vue`：主容器（拖拽、置顶按钮、展开/关闭、还原位置）
+- `src/mini-player/MiniPlayer.vue`：主容器（拖拽、置顶按钮、展开/关闭、还原位置）。监听 Rust 转发的 `mini-player:close-requested`（任务栏 / Alt+F4 的系统级关闭被后端拦截为该事件），收到后与自绘关闭按钮同走 `exit()`——否则 mini 窗口被销毁后主窗口仍隐藏，两边都看不到（2026-12-16）
 - `src/composables/useMiniPlayer.ts`：状态 + IPC + 持久化，**在主窗口与迷你窗口两端实例化**，按 `getCurrentWindow().label === 'mini-player'` 区分行为
 
 ### 窗口属性
@@ -494,7 +494,7 @@ common / sidebar / library / player / lyrics / miniPlayer / settings / playbackM
 
 - **互斥切换**：进入迷你模式时主窗口完全 `hide()`，退出时主窗口 `show()` + 迷你窗口 `hide()`。与桌面歌词窗口的"共存"模式不同。
 - **事件复用**：`audio:progress` / `audio:track_change` / `audio:state_change` 已广播到所有 webview，迷你窗口自动接收，无需新增 IPC
-- **状态同步**：自定义事件 `mini-player:active-changed`（双向）、`mini-player:always-on-top-changed`（双向）
+- **状态同步**：自定义事件 `mini-player:active-changed`（双向）、`mini-player:always-on-top-changed`（双向）；`mini-player:close-requested`（Rust → mini 窗口，关闭意图转发）
 - **持久化**：所有配置走既有 settings 表，前缀 `mini-player.*`，无数据库迁移
 - **启动恢复**：App.vue onMounted 读取 `mini-player.active`，若为 `true` 则直接进入迷你模式（主窗口不显示）
 

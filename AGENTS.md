@@ -60,6 +60,7 @@ Rust 命令 → IPC emit → Pinia Store → UI 更新
 - `audio/` — 音频引擎模块（engine.rs 核心逻辑、commands.rs 播放命令、device.rs 设备管理、types.rs 类型定义、analyzer_cmds.rs 频谱命令、mod.rs 进度线程）
 - `analyzer.rs` — FFT 频谱（256 点 → 64 bins，30fps，通过 `audio:spectrum` 事件推送）
 - `commands/` — IPC 处理器：bootstrap、songs、playlists、settings、lyrics、import_export
+- `app_lifecycle.rs` — 应用生命周期：关闭按钮拦截为隐藏、单实例唤回、重启交接、Windows 托盘。**主窗口 webview 承载全局快捷键监听，绝不能被销毁**（关闭 = 隐藏）；详见 `.wiki/risks.md`「窗口生命周期风险」
 - `db/` — SQLite 数据库，含迁移（INIT_SCHEMA 初始表 + V6_PLAY_HISTORY 播放历史）和数据模型（Song、Playlist、PlaylistSong、Lyric）
 - 错误处理：统一 `AppError` 枚举在 `error.rs`，所有命令返回 `AppResult<T>`；AppError 通过 `#[serde(tag = "type", content = "message")]` 序列化为 `{"type": "...", "message": "..."}` 传到前端。`From<io::Error>` 自动转 FileOperation、`From<rusqlite::Error>` 自动转 Database、`From<serde_json::Error>`/`From<tauri::Error>`/`From<tauri_plugin_global_shortcut::Error>`/`From<String>` 转 OperationFailed。**`?` 操作符直接工作，无需 `.map_err(|e| e.to_string())?` 样板**（例外：① audio/commands.rs / device.rs / analyzer_cmds.rs 的 AudioState 锁保留 `.map_err(|e| e.to_string())?`，让前端感知 lock 中毒；② shortcuts.rs 的 `parse::<Shortcut>()` 因 `HotKeyParseError` 来自非直接依赖 crate 无法写 `From`，保留桥接；③ songs.rs::rename_song 的 `format!("...: {}", e)` 保留）。
 

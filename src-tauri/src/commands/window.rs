@@ -1,8 +1,9 @@
 use tauri::Manager;
 
+use crate::app_lifecycle;
 use crate::error::{AppError, AppResult};
 
-/// 切换主窗口可见性：可见则 hide，不可见则 show + set_focus
+/// 切换主窗口可见性：可见则 hide，不可见则唤到前台
 /// 仅操作 main 窗口，不影响 mini-player / desktop-lyrics 等其他窗口
 #[tauri::command]
 pub fn app_toggle_main_window(app: tauri::AppHandle) -> AppResult<()> {
@@ -12,9 +13,16 @@ pub fn app_toggle_main_window(app: tauri::AppHandle) -> AppResult<()> {
     if win.is_visible().unwrap_or(false) {
         win.hide()?;
     } else {
-        win.show().and_then(|_| win.set_focus())?;
+        app_lifecycle::reveal(&win);
     }
     Ok(())
+}
+
+/// 重启应用（更新安装后由前端调用）。新实例拉起后本进程随即退出，正常不会返回。
+/// 必须是 async：同步命令跑在主线程上，而重启要等事件循环退出。
+#[tauri::command]
+pub async fn app_relaunch(app: tauri::AppHandle) -> AppResult<()> {
+    app_lifecycle::relaunch(&app).await
 }
 
 /// 原生标题栏占用高度（逻辑像素）。

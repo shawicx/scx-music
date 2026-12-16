@@ -116,7 +116,8 @@ const result = await invokeCommand('command_name', { param: value })
 | `shortcuts_unregister` | composables/useGlobalShortcuts.ts | commands/shortcuts.rs | 注销快捷键 |
 | `shortcuts_is_registered` | composables/useGlobalShortcuts.ts | commands/shortcuts.rs | 检查组合键是否已被注册（系统层冲突预检） |
 | `shortcuts_register_all` | composables/useGlobalShortcuts.ts | commands/shortcuts.rs | 批量注册（启动场景） |
-| `app_toggle_main_window` | composables/useGlobalShortcuts.ts | commands/window.rs | 切换主窗口可见性（仅 main，不影响其他窗口） |
+| `app_toggle_main_window` | composables/useGlobalShortcuts.ts | commands/window.rs | 切换主窗口可见性（仅 main，不影响其他窗口）；显示方向走 `app_lifecycle::reveal`（unminimize → show → set_focus） |
+| `app_relaunch` | composables/useAutoUpdate.ts | commands/window.rs | **重启应用（2026-12-16）**：更新安装后调用。后端持重启交接锁 → 拉起新实例 → 退出本进程；新实例等本进程退干净再初始化单实例。正常不返回，拉起失败返回 `OperationFailed` |
 | `get_titlebar_inset_height` | App.vue onMounted（启动一次） | commands/window.rs | 原生标题栏占位高度（NSWindow frame − contentLayoutRect）；titleBarStyle: Overlay 生效时 ≈0，系统忽略 Overlay（macOS 26 beta）时 ≈28，前端据此收起自绘标题栏并清空窗口标题 |
 | **启动选项** | | | |
 | `app_get_autostart` | composables/useStartupOptions.ts | commands/autostart.rs | 查询开机自启状态（**读操作系统真实状态**，不读 settings 表） |
@@ -134,6 +135,8 @@ App.vue onMounted
 -> 单次 DB 查询返回 { songs, playlists, playlist_songs, settings }
 -> Store 状态初始化
 ```
+
+> **窗口显示（2026-12-16 加固）：** 主窗口默认 `visible: false`，全靠 App.vue onMounted 末尾的 `show()` 呈现。并行初始化（主题 / 曲库 / 播放器监听 / 快捷键 / 音效）包在 try/catch 里：任一步失败只记 `console.error`，不能把 `show()` 一起跳过——否则进程在跑而界面永远不可见。之后的「关闭按钮 → 隐藏到后台 → 唤回」是 Rust 侧行为，见 [architecture.md#关闭按钮与后台驻留](architecture.md#关闭按钮与后台驻留2026-12-16)。
 
 ### 播放歌曲流程
 
@@ -329,6 +332,12 @@ App.vue onMounted（在 startCheck 之后、迷你模式恢复之前）
 | 事件 | 方向 | Payload | 说明 |
 |------|------|---------|------|
 | `shortcut-triggered` | Rust → 前端 | `String`（action_id） | 全局快捷键被按下时由 OS 回调触发，前端按 action_id 路由到对应 handler |
+
+## 窗口生命周期事件（2026-12-16）
+
+| 事件 | 方向 | Payload | 说明 |
+|------|------|---------|------|
+| `mini-player:close-requested` | Rust → `mini-player` 窗口（`emit_to`） | 无 | 系统级关闭迷你窗口（任务栏 / Alt+F4）被 Rust 拦截后转发：`MiniPlayer.vue` 收到后走 `useMiniPlayer.exit()`（落库 + 切回主窗口），与自绘关闭按钮同义。主窗口的关闭不经过前端，Rust 直接 `hide()` |
 
 ## 错误返回（2026-06-21 重构，P2 D4 清理后）
 

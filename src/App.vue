@@ -109,14 +109,20 @@ onMounted(async () => {
   await initLocale()
 
   // Run all init tasks concurrently — bootstrap command fetches everything in one IPC
-  await Promise.all([
-    settingsStore.loadThemeFromDb(),
-    libraryStore.loadFromDb(),
-    playerStore.setupListeners().then(() => playerStore.getState()),
-    initGlobalShortcuts(),
-    // 音效恢复：在启动恢复播放之前应用，首播即带 EQ
-    audioEffectsStore.init(),
-  ])
+  try {
+    await Promise.all([
+      settingsStore.loadThemeFromDb(),
+      libraryStore.loadFromDb(),
+      playerStore.setupListeners().then(() => playerStore.getState()),
+      initGlobalShortcuts(),
+      // 音效恢复：在启动恢复播放之前应用，首播即带 EQ
+      audioEffectsStore.init(),
+    ])
+  } catch (e) {
+    // 主窗口默认 visible:false，全靠本函数末尾的 show() 呈现：
+    // 初始化任一步失败都不能把 show() 一起跳过，否则进程在跑而界面永远不可见
+    console.error('[startup] init failed:', e)
+  }
   // 封面动态取色：跟随当前歌曲写 --accent（依赖主题与播放器就绪）
   void startCoverAccentWatcher()
 

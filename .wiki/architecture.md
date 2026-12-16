@@ -34,7 +34,8 @@
 - `tauri-plugin-opener` - URL 打开
 - `tauri-plugin-dialog` - 文件对话框
 - `tauri-plugin-global-shortcut` - 系统级全局快捷键
-- `tauri-plugin-updater` / `tauri-plugin-process` - 自动更新检查/下载与重启（详见 [backend.md](backend.md) 自动更新）
+- `tauri-plugin-updater` - 自动更新检查/下载（详见 [backend.md](backend.md) 自动更新）；安装后的重启走自带命令 `app_relaunch`（带重启交接，见 [窗口系统](#窗口系统)），`tauri-plugin-process` 已于 2026-12-16 移除
+- `tauri-plugin-single-instance` - 单实例：必须**最先**注册；再次启动时通知首实例唤回窗口，第二个实例在插件 setup 阶段立即退出
 - `tauri-plugin-autostart` - 开机自启（macOS LaunchAgent / Windows 注册表 / Linux .desktop；状态由 OS 托管，不落库）
 
 ## 全局快捷键 (Global Shortcuts)
@@ -47,7 +48,7 @@
 
 **存储：** 复用 SQLite `settings` 表，键名 `shortcut.<action-id>` 和 `shortcut.<action-id>.enabled`，懒写入。
 
-**关键约束：** 主窗口必须用 `hide()` 而非 `close()`，否则 webview 销毁后 `shortcut-triggered` 事件无监听者。
+**关键约束：** 主窗口必须用 `hide()` 而非 `close()`，否则 webview 销毁后 `shortcut-triggered` 事件无监听者。该约束由 Rust 侧强制执行：`app_lifecycle::on_run_event` 拦截 `main` 的关闭请求改为隐藏（2026-12-16，见下文「关闭按钮与后台驻留」）。
 
 ## 数据流
 
@@ -72,6 +73,28 @@ Rust Handler -> IPC Event -> Pinia Store -> UI Update
 > 各窗口的根组件结构见 [frontend.md#多窗口架构](frontend.md#多窗口架构)；跨窗口状态来源与同步见 [state.md#多窗口状态来源](state.md#多窗口状态来源)。四个窗口各自独立 JS 上下文，composable 模块级状态在窗口内单例；跨窗口通过 `app.emit()` 广播 + 各窗口 `listen()` 接收同步。
 
 > **macOS 透明双保险（2026-08）：** 桌面歌词两窗口（`desktop-lyrics` / `desktop-lyrics-lock`）依赖 `transparent: true`，但部分 macOS 版本/打包场景下 WKWebView 原生层仍绘制不透明背景（tauri#13415）。三层保障：① `tauri.conf.json` 开 `app.macOSPrivateApi: true`；② `Cargo.toml` 的 `tauri` 加 `macos-private-api` feature（macOS-only 依赖 `objc`）；③ `lib.rs` setup 中对两窗口调 `make_nswindow_transparent()`——objc 直接 `[nsWindow setOpaque:NO]` + `[NSColor clearColor]` 背景，绕过 Tauri 抽象层。仅 macOS 编译，其他平台空实现。
+
+### 关闭按钮与后台驻留（2026-12-16）
+
+**规则：** `main` 和 `mini-player` 的关闭请求一律在 Rust 侧拦截（`app_lifecycle::on_run_event` 处理 `RunEvent::WindowEvent { CloseRequested }`），**隐藏而非销毁**：
+
+| 窗口 | 关闭按钮 / Alt+F4 / 任务栏关闭 的效果 |
+|---|---|
+| `main` | `prevent_close()` + `hide()`，播放、全局快捷键、桌面歌词照常 |
+| `mini-player` | `prevent_close()` + 向 mini 窗口 `emit_to("mini-player:close-requested")`，前端 `MiniPlayer.vue` 收到后走 `exit()`（落库 + 切回主窗口）；退出迷你模式的状态机仍只在前端一处 |
+| `desktop-lyrics*` | 不拦截（`closable: false`，本就没有关闭入口） |
+
+**为什么不能销毁：** Tauri 只在**所有**窗口销毁后才退出进程。修复前 Windows 上点关闭会真正销毁主窗口，而另外三个 `visible: false` 的窗口仍让进程常驻——界面与任务栏图标全部消失，只剩任务管理器里的后台进程；主窗口 webview 没了，`shortcut-triggered` 无人监听，`app_toggle_main_window` 报 "main window not found"，任何方式都唤不回。
+
+**唤回入口**（都走 `app_lifecycle::reveal`：`unminimize → show → set_focus`，顺序不能换——tao 的 `set_focus` 对最小化 / 不可见窗口是空操作）：
+- 再次启动应用 → 单实例插件回调 `reveal_player`（迷你模式唤出 mini，否则唤出主窗口）
+- 全局快捷键 `app.toggle-window` → `app_toggle_main_window`
+- Windows：托盘图标左键 / 菜单「显示主界面」；菜单「退出」→ `app.exit(0)`，是后台驻留期间唯一的退出入口
+- macOS：所有窗口隐藏时点 Dock 图标 → `RunEvent::Reopen`
+
+**Windows 托盘**（`app_lifecycle/tray.rs`，`tauri` 的 `tray-icon` feature）：仅 Windows 创建——macOS 有 Dock 与 Cmd+Q。图标复用窗口图标（`default_window_icon`，即 `icons/32x32.png`）；菜单文案由 Rust 按语言设置生成，`set_setting` 写入 `language` 时调 `refresh_tray_locale` 就地改文案。
+
+**重启交接**（`app_lifecycle::relaunch`，命令 `app_relaunch`）：不能「拉起新进程再退出」——新实例启动时旧进程多半还没退干净，单实例插件会把它当成第二次启动，通知完就自行退出，新旧实例都不剩。做法：旧实例先持有 `app_data_dir/relaunch.lock` 的独占文件锁（`File::try_lock`，随进程退出由 OS 释放），经环境变量 `SCX_MUSIC_RELAUNCH_LOCK` 把路径交给新实例；新实例在 `run()` 最开头 `wait_for_relaunch_handoff()` 等锁释放（上限 10s）再初始化，之后移除该环境变量。
 
 ### mini-player 窗口
 

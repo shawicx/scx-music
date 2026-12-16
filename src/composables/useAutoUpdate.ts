@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { check } from '@tauri-apps/plugin-updater'
-import { relaunch } from '@tauri-apps/plugin-process'
+import { invoke } from '@tauri-apps/api/core'
 
 export type UpdateState = 'idle' | 'available' | 'downloading' | 'ready' | 'error'
 
@@ -71,7 +71,9 @@ export function useAutoUpdate() {
   }
 
   async function restart() {
-    await relaunch()
+    // 走后端 app_relaunch 而非插件的 relaunch()：后者先启动新进程再退出，新实例会被
+    // 单实例插件当成第二次启动而自行退出；app_relaunch 让新实例等本进程退干净再启动
+    await invoke('app_relaunch')
   }
 
   function startCheck() {

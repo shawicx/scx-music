@@ -46,7 +46,7 @@
 ## Capability 风险（最小权限设计，2026-06-20 收紧）
 
 **当前权限分布（按窗口）：**
-- **主窗口 `default.json`**：`core:default` + `opener:default` + `dialog:default` + `updater:default` + `process:default` + 7 个具体 window 权限（含 `allow-get-all-windows`，`core:default` 隐含）
+- **主窗口 `default.json`**：`core:default` + `opener:default` + `dialog:default` + `updater:default` + 7 个具体 window 权限（含 `allow-get-all-windows`，`core:default` 隐含）。`process:default` 已随 `tauri-plugin-process` 于 2026-12-16 移除
 - **`shortcuts.json`**：3 个具体 global-shortcut 权限（注册/注销/查询）
 - **`desktop-lyrics.json`**：16 项（webview/app/event + 12 个 window allow-*，含 `allow-get-all-windows`）
 - **`mini-player.json`**：17 项（同上 + set-always-on-top / is-visible / set-focus，含 `allow-get-all-windows`）
@@ -255,6 +255,26 @@ P1 启用 AppError 时保留了 60 处 `.map_err(|e| e.to_string())?` 残留（�
 - **锁定后无法从窗口本身解锁**：`setIgnoreCursorEvents(true)` 是整窗穿透，LockBadge 也不可点击；依赖 SettingsView "锁定"复选框作为唯一解锁入口（已加 tooltip 提示"锁定后窗口点击穿透，可在此解锁"）
 - **窗口位置在多显示器场景的持久化**：拖到副屏后位置仍持久化，但若副屏被移除/分辨率变化，Tauri 自动夹紧到主屏可见区
 - **跨 webview 的事件订阅开销**：`audio:progress` 每 500ms 广播到所有 webview，desktop-lyrics 窗口隐藏时仍接收；useLyrics 内部仅更新 `currentLineIndex` ref，开销可忽略
+
+## 窗口生命周期风险（2026-12-16）
+
+> **⚠️ 踩坑记录（2026-12-16 修复）：Windows 点关闭按钮后界面与任务栏图标全部消失，只剩任务管理器里的后台进程；再点快捷方式只会再堆一个进程。**
+>
+> **根因：** 没有任何关闭拦截。Tauri 只在**所有**窗口销毁后才退出进程，`main` 被真正销毁后，三个 `visible: false` 的辅助窗口（`desktop-lyrics` / `desktop-lyrics-lock` / `mini-player`）仍让进程常驻；主窗口 webview 一并销毁，`shortcut-triggered` 无人监听，`app_toggle_main_window` 报 "main window not found"——任何方式都唤不回。又因为没接单实例插件，每点一次快捷方式就多起一个进程。
+>
+> **修复（`app_lifecycle.rs`，设计见 [architecture.md](architecture.md#关闭按钮与后台驻留2026-12-16)）：** ① `main` / `mini-player` 的关闭请求在 Rust 侧拦截为隐藏；② 单实例插件——再次启动 = 唤回已运行的窗口；③ Windows 托盘提供「显示主界面 / 退出」；④ macOS `RunEvent::Reopen` 唤回。**教训：** 只要存在「默认 `visible: false`、靠代码 show」的窗口，就必须同时保证「从隐藏回到可见」的入口覆盖每个平台（Windows 没有 Dock），以及后台驻留时的退出入口。
+
+**风险：后台驻留期间的退出入口。**
+- Windows：只有托盘菜单「退出」。Windows 11 默认把新应用的托盘图标收进溢出区（`^`），用户可能一时找不到；再次启动应用能唤回窗口，但无法由此退出
+- macOS：Cmd+Q
+- Linux：未启用托盘，关闭主窗口后只能靠再次启动 / 全局快捷键唤回，没有退出入口（项目未发布 Linux 包，暂不处理）
+
+**风险：重启与单实例的竞态。** Tauri 的 `app.restart()`（及已移除的 `tauri-plugin-process::relaunch()`）先启动新进程再退出，新实例会被单实例插件判成第二次启动而自行退出。已用交接锁解决（`app_lifecycle::relaunch`）；今后任何「拉起新实例」的代码都必须走这条路径，不能直接 spawn。
+
+**防回归：**
+- 新增窗口时确认关闭语义：承载事件监听的窗口（目前是 `main`）绝不能被销毁；需要「关闭」效果的，在 `on_run_event` 里加 `prevent_close` 分支
+- 不要把单实例插件挪到其他插件之后注册
+- 验证环境限制：Windows 专属代码（`app_lifecycle/tray.rs`）在 macOS 上只能验证 API 签名，行为需在 Windows 实机确认
 
 ## 前端样式陷阱
 

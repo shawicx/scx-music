@@ -33,6 +33,7 @@ const { progressModel, displayProgress, isDragging } = useDraggableProgress(prog
 
 // 跟随主窗口动态强调色（独立 webview 需自行监听同步）
 let unlistenAccent: UnlistenFn | null = null
+let unlistenCloseRequest: UnlistenFn | null = null
 
 onMounted(async () => {
   await restoreFromSettings()
@@ -46,10 +47,16 @@ onMounted(async () => {
     document.documentElement.classList.toggle('scx-dark', e.payload.dark)
     document.documentElement.classList.toggle('scx-light', !e.payload.dark)
   })
+  // 任务栏 / Alt+F4 的系统级关闭被 Rust 拦截为这个事件：与自绘关闭按钮同走 exit()，
+  // 否则 mini 窗口被销毁后主窗口仍隐藏，两边都看不到
+  unlistenCloseRequest = await listen('mini-player:close-requested', () => {
+    void exit()
+  })
 })
 
 onUnmounted(() => {
   unlistenAccent?.()
+  unlistenCloseRequest?.()
 })
 </script>
 

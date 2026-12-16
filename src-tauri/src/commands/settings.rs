@@ -69,9 +69,8 @@ pub fn get_all_settings(db: tauri::State<'_, Db>) -> AppResult<HashMap<String, S
     Ok(map)
 }
 
-#[tauri::command]
-pub fn get_setting(db: tauri::State<'_, Db>, key: String) -> AppResult<Option<String>> {
-    let conn = crate::audio::lock_or_recover(&db.0);
+/// 读取单个设置项（settings 表）。IPC 命令与非命令调用方（托盘菜单语言）共用。
+pub fn read_setting(conn: &rusqlite::Connection, key: &str) -> AppResult<Option<String>> {
     let result = conn
         .query_row(
             "SELECT value FROM settings WHERE key = ?1",
@@ -83,13 +82,30 @@ pub fn get_setting(db: tauri::State<'_, Db>, key: String) -> AppResult<Option<St
 }
 
 #[tauri::command]
-pub fn set_setting(db: tauri::State<'_, Db>, key: String, value: String) -> AppResult<()> {
+pub fn get_setting(db: tauri::State<'_, Db>, key: String) -> AppResult<Option<String>> {
+    let conn = crate::audio::lock_or_recover(&db.0);
+    read_setting(&conn, &key)
+}
+
+#[tauri::command]
+pub fn set_setting(
+    app: tauri::AppHandle,
+    db: tauri::State<'_, Db>,
+    key: String,
+    value: String,
+) -> AppResult<()> {
     validate_setting_key(&key)?;
     let conn = crate::audio::lock_or_recover(&db.0);
     conn.execute(
         "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
         params![key, value],
     )?;
+    // 先释放 Db 锁：托盘菜单刷新会重新读库，同线程二次加锁会死锁
+    drop(conn);
+    // 托盘菜单文案不经过前端 i18n，语言切换时单独同步
+    if key == "language" {
+        crate::app_lifecycle::refresh_tray_locale(&app);
+    }
     Ok(())
 }
 
